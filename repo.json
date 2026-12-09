@@ -1,0 +1,24 @@
+[
+  {
+    "Author": "yurammaruy",
+    "Name": "SNES in FF14",
+    "InternalName": "SnesInFF14",
+    "AssemblyVersion": "0.1.0.0",
+    "TestingAssemblyVersion": "0.1.0.0",
+    "Description": "Emulador de SNES (libretro/snes9x) em uma janela dentro do jogo. Enquanto captura, teclado e controle ficam dedicados ao emulador. Esc (ou L3+R3) devolve os controles ao FFXIV. Traga suas próprias ROMs.",
+    "Punchline": "Jogue SNES dentro do FFXIV enquanto espera.",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/yurammaruy/SnesInFF14",
+    "IconUrl": "https://raw.githubusercontent.com/yurammaruy/SnesInFF14/main/SnesInFF14/images/icon.png",
+    "Tags": [ "snes", "emulator", "retro", "utility", "fun" ],
+    "DalamudApiLevel": 15,
+    "LoadPriority": 0,
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "DownloadCount": 0,
+    "LastUpdate": 0,
+    "DownloadLinkInstall": "https://github.com/yurammaruy/SnesInFF14/releases/download/v0.1.0.0/latest.zip",
+    "DownloadLinkTesting": "https://github.com/yurammaruy/SnesInFF14/releases/download/v0.1.0.0/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/yurammaruy/SnesInFF14/releases/download/v0.1.0.0/latest.zip"
+  }
+]
