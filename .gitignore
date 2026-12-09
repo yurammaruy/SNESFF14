@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.sfc
+*.smc
+*.srm
+*.state
+*.dll

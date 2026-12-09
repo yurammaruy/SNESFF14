@@ -1,0 +1,75 @@
+name: Release
+
+# Crie uma tag no formato v0.1.0.0 para gerar um release e atualizar o repo.json.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Baixar Dalamud (dev hooks)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+          Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+
+      - name: Versão a partir da tag
+        id: ver
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: dotnet build SnesInFF14/SnesInFF14.csproj -c Release -p:Version=${{ steps.ver.outputs.version }}
+
+      - name: Localizar o zip do plugin
+        id: zip
+        shell: pwsh
+        run: |
+          $z = Get-ChildItem -Recurse SnesInFF14/bin/Release -Filter latest.zip | Select-Object -First 1
+          if (-not $z) { throw "latest.zip não foi gerado pelo build" }
+          "path=$($z.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Atualizar repo.json
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/latest.zip"
+          $json = Get-Content repo.json -Raw | ConvertFrom-Json
+          $p = $json[0]
+          $p.AssemblyVersion = $v
+          $p.TestingAssemblyVersion = $v
+          $p.DownloadLinkInstall = $url
+          $p.DownloadLinkTesting = $url
+          $p.DownloadLinkUpdate = $url
+          $p.LastUpdate = [int][double]::Parse((Get-Date -UFormat %s))
+          ConvertTo-Json -InputObject @($p) -Depth 10 | Set-Content repo.json -Encoding utf8
+
+      - name: Commitar repo.json
+        shell: pwsh
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add repo.json
+          git commit -m "Atualiza repo.json para ${{ github.ref_name }}" || Write-Host "sem mudanças"
+          git push origin HEAD:main
+
+      - name: Publicar release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.zip.outputs.path }}
