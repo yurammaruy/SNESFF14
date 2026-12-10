@@ -31,7 +31,7 @@ Enquanto a janela está **capturando**, o teclado fica dedicado ao emulador e n�
 - **Teclado:** enquanto o emulador captura, as teclas vão só para o jogo de SNES. O jogo de SNES é controlado só pelo teclado; enquanto captura, o plugin também bloqueia teclado e controle para o FFXIV.
 - **Esc minimiza**: o jogo pausa, o som zera e um pequeno ícone de controle fica pulsando no canto inferior direito. Clique nele para voltar de onde parou; **arraste-o** para mudar de lugar.
 - Na faixa de baixo da TV: LED de estado (verde = teclado no emulador), volume e três botões (menu, opções, minimizar).
-- **OPCOES** abre num HUD em paralelo (arraste pela faixa de cima), com distância, altura e dimensões da TV, botão **girar tela** (normal, espelhada, invertida, 180° e verso preto), volume, opacidade e teclas.
+- As opções abrem pelo **botão azul da TV**, num HUD desenhado sobre o jogo ao lado da TV (não é uma janela), com distância, altura e dimensões da TV, botão **girar tela** (normal, espelhada, invertida, 180° e verso preto), volume, opacidade e teclas.
 - Em **OPCOES** dá para remapear o teclado, usar a escala inteira e ajustar volume e opacidade.
 - Estados salvos e save RAM ficam na pasta de configuração do plugin, por ROM.
 

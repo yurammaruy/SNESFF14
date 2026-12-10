@@ -83,8 +83,20 @@ public sealed class EmulatorWindow : Window, IDisposable
         this.SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(340, 300) };
     }
 
-    /// <summary>HUD de opções (janela em paralelo), criado pelo Plugin.</summary>
-    public OptionsHudWindow? Options { get; set; }
+    // HUD de opções: painel desenhado direto sobre o jogo (não é uma janela), ao lado da TV.
+    private bool optionsOpen;
+    private Vector2 hudMin;
+    private Vector2 hudMax;
+
+    /// <summary>Abre a TV e o HUD de opções (usado pelo botão "Settings" do Dalamud).</summary>
+    public void ShowOptions()
+    {
+        this.IsOpen = true;
+        this.optionsOpen = true;
+        this.Capturing = false;
+    }
+
+    private bool MouseOverHud() => this.optionsOpen && ImGui.IsMouseHoveringRect(this.hudMin, this.hudMax);
 
     /// <summary>Posição e tamanho da TV no último frame desenhado.</summary>
     public Vector2 LastPos { get; private set; }
@@ -277,6 +289,7 @@ public sealed class EmulatorWindow : Window, IDisposable
         this.DrawDragHandle(draw, winPos, winSize, scale);
 
         this.DrawScreen(winPos, winSize, scale);
+        this.DrawOptionsHud(winPos, winSize, scale);
     }
 
     private const float TopMargin = 28f;
@@ -722,7 +735,6 @@ public sealed class EmulatorWindow : Window, IDisposable
 
             footer.Add(new OsdItem("ABRIR ARQUIVO...", this.OpenFileDialog));
             footer.Add(new OsdItem("PASTA DE ROMS", this.OpenRomFolder));
-            footer.Add(new OsdItem("OPCOES", this.OpenSettings));
             if (playing)
             {
                 footer.Add(new OsdItem("< VOLTAR", () => this.romPage = false));
@@ -731,7 +743,7 @@ public sealed class EmulatorWindow : Window, IDisposable
             var coreOk = !string.IsNullOrEmpty(this.config.CorePath) && File.Exists(this.config.CorePath);
             if (!coreOk)
             {
-                notes.Add(("BAIXE O CORE EM OPCOES", amber));
+                notes.Add(("BAIXE O CORE NO BOTAO AZUL DA TV", amber));
             }
 
             if (this.emulator.Error != null)
@@ -764,7 +776,6 @@ public sealed class EmulatorWindow : Window, IDisposable
             scrolling.Add(new OsdItem("CARREGAR ESTADO", this.emulator.LoadState));
             scrolling.Add(new OsdItem("REINICIAR", this.emulator.Reset));
             scrolling.Add(new OsdItem("GIRAR TELA", this.CycleScreen));
-            scrolling.Add(new OsdItem("OPCOES", this.OpenSettings));
             scrolling.Add(new OsdItem("MINIMIZAR", this.Minimize));
             scrolling.Add(new OsdItem("ENCERRAR JOGO", () =>
             {
@@ -822,7 +833,7 @@ public sealed class EmulatorWindow : Window, IDisposable
         {
             var min = new Vector2(boxMin.X + pad, rowY);
             var max = new Vector2(boxMax.X - pad, rowY + lineH);
-            var hovered = ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(min, max);
+            var hovered = !this.MouseOverHud() && ImGui.IsMouseHoveringRect(min, max);
             if (hovered)
             {
                 draw.AddRectFilled(min, max, green, 2f);
@@ -892,9 +903,10 @@ public sealed class EmulatorWindow : Window, IDisposable
 
     private void OpenSettings()
     {
-        // As opções abrem num HUD em paralelo; o jogo continua onde está.
+        // Só o botão azul da TV abre/fecha as opções; o jogo continua onde está.
         this.Capturing = false;
-        this.Options?.Toggle();
+        this.optionsOpen = !this.optionsOpen;
+        this.menuOpenedFrame = ImGui.GetFrameCount();
     }
 
     private void OpenFileDialog()
@@ -949,9 +961,46 @@ public sealed class EmulatorWindow : Window, IDisposable
         }
     }
 
-    /// <summary>Desenha o painel de opções (usado pelo HUD) na área dada, com a fonte de OSD.</summary>
-    public void DrawOptions(Vector2 pos, Vector2 size)
+    /// <summary>HUD de opções: painel sobre o jogo, encostado na TV (direita, ou esquerda se faltar espaço).</summary>
+    private void DrawOptionsHud(Vector2 winPos, Vector2 winSize, float scale)
     {
+        if (!this.optionsOpen)
+        {
+            return;
+        }
+
+        var mainVp = ImGuiHelpers.MainViewport;
+        var vpPos = mainVp.Pos;
+        var vpSize = mainVp.Size;
+        var w = Math.Min(480f * scale, vpSize.X - 20f);
+        var h = Math.Min(Math.Max(winSize.Y, 420f * scale), vpSize.Y - 20f);
+        var gap = 10f * scale;
+
+        var x = winPos.X + winSize.X + gap;
+        if (x + w > vpPos.X + vpSize.X)
+        {
+            x = winPos.X - w - gap;
+        }
+
+        if (x < vpPos.X)
+        {
+            x = vpPos.X + vpSize.X - w - 10f; // sem espaço dos lados: encosta na borda direita da tela
+        }
+
+        var y = Math.Clamp(winPos.Y, vpPos.Y + 10f, Math.Max(vpPos.Y + 10f, vpPos.Y + vpSize.Y - h - 10f));
+        this.hudMin = new Vector2(x, y);
+        this.hudMax = this.hudMin + new Vector2(w, h);
+
+        // Mouse sobre o HUD: o clique não passa para o jogo.
+        if (ImGui.IsMouseHoveringRect(this.hudMin, this.hudMax))
+        {
+            ImGui.SetNextFrameWantCaptureMouse(true);
+        }
+
+        var fg = ImGui.GetForegroundDrawList();
+        fg.AddRectFilled(this.hudMin, this.hudMax, Col(0.02f, 0.025f, 0.02f, 0.97f), 14f * scale);
+        fg.AddRect(this.hudMin + new Vector2(1f, 1f), this.hudMax - new Vector2(1f, 1f), Col(0.80f, 0.62f, 0.22f, 1f), 14f * scale, ImDrawFlags.None, 1.8f * scale);
+
         IDisposable? font = null;
         if (this.uiBuilder.MonoFontHandle.Available)
         {
@@ -960,7 +1009,7 @@ public sealed class EmulatorWindow : Window, IDisposable
 
         try
         {
-            this.DrawSettingsOsd(ImGui.GetWindowDrawList(), pos, size);
+            this.DrawSettingsOsd(fg, this.hudMin + new Vector2(6f, 6f) * scale, new Vector2(w, h) - new Vector2(12f, 12f) * scale);
         }
         finally
         {
@@ -1134,7 +1183,7 @@ public sealed class EmulatorWindow : Window, IDisposable
             }
 
             var interactive = row.Kind != RowKind.Text && (row.OnClick != null || row.Kind == RowKind.Slider);
-            var hovered = interactive && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(min, max);
+            var hovered = interactive && ImGui.IsMouseHoveringRect(min, max);
             if (hovered)
             {
                 draw.AddRectFilled(min, max, green, 2f);
@@ -1192,10 +1241,7 @@ public sealed class EmulatorWindow : Window, IDisposable
         DrawRow(new SettingRow(RowKind.Action, "FECHAR OPCOES", OnClick: () =>
         {
             this.input.Rebinding = null;
-            if (this.Options != null)
-            {
-                this.Options.IsOpen = false;
-            }
+            this.optionsOpen = false;
         }), y);
 
         if (this.settingsDirty && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
@@ -1213,10 +1259,7 @@ public sealed class EmulatorWindow : Window, IDisposable
         if (string.IsNullOrEmpty(this.config.CorePath) || !File.Exists(this.config.CorePath))
         {
             this.coreStatus = "Baixe o core antes de abrir uma ROM.";
-            if (this.Options != null)
-            {
-                this.Options.IsOpen = true;
-            }
+            this.optionsOpen = true;
 
             return;
         }
