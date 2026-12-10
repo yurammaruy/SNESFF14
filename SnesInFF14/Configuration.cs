@@ -22,6 +22,16 @@ public class Configuration : IPluginConfiguration
 
     public bool IntegerScale { get; set; } = true;
 
+    /// <summary>0 normal, 1 espelhada, 2 invertida, 3 girada 180°, 4 verso (tela preta).</summary>
+    public int ScreenMode { get; set; } = 0;
+
+    // Posição e tamanho da TV (distância, altura, dimensões).
+    public bool TvPlaced { get; set; } = false;
+    public float TvX { get; set; }
+    public float TvY { get; set; }
+    public float TvW { get; set; } = 940f;
+    public float TvH { get; set; } = 750f;
+
     // Posição do ícone minimizado: distância (em pixels sem escala) das bordas direita e inferior da tela.
     public float MiniRight { get; set; } = 14f;
     public float MiniBottom { get; set; } = 58f;

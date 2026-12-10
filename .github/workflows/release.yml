@@ -45,6 +45,22 @@ jobs:
           if (-not $z) { throw "latest.zip não foi gerado pelo build" }
           "path=$($z.FullName)" >> $env:GITHUB_OUTPUT
 
+      - name: Garantir o ícone dentro do latest.zip
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zipPath = "${{ steps.zip.outputs.path }}"
+          $zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Update)
+          try {
+            $names = $zip.Entries | ForEach-Object { $_.FullName }
+            Write-Host "Conteúdo do zip:"; $names | ForEach-Object { Write-Host "  $_" }
+            if ($names -notcontains "images/icon.png") {
+              [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Resolve-Path "SnesInFF14/images/icon.png").Path, "images/icon.png") | Out-Null
+              Write-Host "images/icon.png adicionado ao zip"
+            }
+          } finally { $zip.Dispose() }
+
       # O release sai primeiro: assim ele existe mesmo se a atualização do repo.json precisar de nova tentativa.
       - name: Publicar release
         uses: softprops/action-gh-release@v2

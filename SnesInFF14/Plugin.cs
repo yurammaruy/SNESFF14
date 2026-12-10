@@ -19,6 +19,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Emulator emulator;
     private readonly EmulatorWindow window;
     private readonly MiniIconWindow miniWindow;
+    private readonly OptionsHudWindow optionsWindow;
     private readonly IKeyState keyState;
     private readonly IFramework framework;
 
@@ -52,7 +53,10 @@ public sealed class Plugin : IDalamudPlugin
         var input = new InputBridge(this.Config);
         this.window = new EmulatorWindow(this, this.Config, this.emulator, input, textures, pluginInterface.UiBuilder);
         this.miniWindow = new MiniIconWindow(this, this.window, this.emulator, textures);
+        this.optionsWindow = new OptionsHudWindow(this.window);
+        this.window.Options = this.optionsWindow;
         this.windows.AddWindow(this.window);
+        this.windows.AddWindow(this.optionsWindow);
         this.windows.AddWindow(this.miniWindow);
 
         this.commands.AddHandler(Command, new CommandInfo(this.OnCommand)
@@ -63,7 +67,7 @@ public sealed class Plugin : IDalamudPlugin
         framework.Update += this.OnFrameworkUpdate;
         pluginInterface.UiBuilder.Draw += this.windows.Draw;
         pluginInterface.UiBuilder.OpenMainUi += this.Toggle;
-        pluginInterface.UiBuilder.OpenConfigUi += this.Toggle;
+        pluginInterface.UiBuilder.OpenConfigUi += this.ToggleOptions;
     }
 
     public Configuration Config { get; }
@@ -84,6 +88,8 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     private void Toggle() => this.window.Toggle();
+
+    private void ToggleOptions() => this.optionsWindow.Toggle();
 
     private void OnCommand(string command, string args)
     {
@@ -109,9 +115,11 @@ public sealed class Plugin : IDalamudPlugin
         this.framework.Update -= this.OnFrameworkUpdate;
         this.pluginInterface.UiBuilder.Draw -= this.windows.Draw;
         this.pluginInterface.UiBuilder.OpenMainUi -= this.Toggle;
-        this.pluginInterface.UiBuilder.OpenConfigUi -= this.Toggle;
+        this.pluginInterface.UiBuilder.OpenConfigUi -= this.ToggleOptions;
         this.commands.RemoveHandler(Command);
 
+        this.window.CommitPlacement();
+        this.SaveConfig();
         this.windows.RemoveAllWindows();
         this.miniWindow.Dispose();
         this.window.Dispose();

@@ -53,7 +53,8 @@ public sealed class EmulatorWindow : Window, IDisposable
     private string? lastMessageSeen;
 
     private bool capturing;
-    private bool showSettings;
+    private Vector2? pendingPos;
+    private Vector2? pendingSize;
     private int settingsScroll;
     private bool settingsDirty;
     private string coreStatus = string.Empty;
@@ -74,8 +75,21 @@ public sealed class EmulatorWindow : Window, IDisposable
 
         this.Size = new Vector2(940, 750);
         this.SizeCondition = ImGuiCond.FirstUseEver;
+        if (config.TvPlaced)
+        {
+            this.pendingPos = new Vector2(config.TvX, config.TvY);
+            this.pendingSize = new Vector2(config.TvW, config.TvH);
+        }
         this.SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(340, 300) };
     }
+
+    /// <summary>HUD de opções (janela em paralelo), criado pelo Plugin.</summary>
+    public OptionsHudWindow? Options { get; set; }
+
+    /// <summary>Posição e tamanho da TV no último frame desenhado.</summary>
+    public Vector2 LastPos { get; private set; }
+
+    public Vector2 LastSize { get; private set; }
 
     public bool Capturing
     {
@@ -86,8 +100,50 @@ public sealed class EmulatorWindow : Window, IDisposable
             if (!value)
             {
                 this.input.Rebinding = null;
+                this.input.Release(); // devolve o controle ao jogo assim que o emulador solta a captura
             }
         }
+    }
+
+    /// <summary>Pede para a TV ir para outra posição e/ou ter outro tamanho (aplicado no próximo frame).</summary>
+    public void SetPlacement(Vector2? pos, Vector2? size)
+    {
+        if (pos != null)
+        {
+            this.pendingPos = pos;
+        }
+
+        if (size != null)
+        {
+            this.pendingSize = size;
+        }
+    }
+
+    /// <summary>Guarda no arquivo de configuração a posição e o tamanho atuais.</summary>
+    public void CommitPlacement()
+    {
+        if (this.LastSize.X < 50f)
+        {
+            return;
+        }
+
+        this.config.TvPlaced = true;
+        this.config.TvX = this.LastPos.X;
+        this.config.TvY = this.LastPos.Y;
+        this.config.TvW = this.LastSize.X;
+        this.config.TvH = this.LastSize.Y;
+    }
+
+    private static readonly string[] ModeNames = { "NORMAL", "ESPELHADA", "INVERTIDA", "GIRADA 180", "VERSO PRETO" };
+
+    public string ScreenModeName => ModeNames[Math.Clamp(this.config.ScreenMode, 0, ModeNames.Length - 1)];
+
+    /// <summary>Botão "girar tela": normal, espelhada, invertida, girada 180° e verso (preto).</summary>
+    public void CycleScreen()
+    {
+        this.config.ScreenMode = (this.config.ScreenMode + 1) % ModeNames.Length;
+        this.plugin.SaveConfig();
+        this.Toast("Tela: " + this.ScreenModeName);
     }
 
     public override void PreDraw()
@@ -97,10 +153,38 @@ public sealed class EmulatorWindow : Window, IDisposable
                      ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         this.stylePushed = true;
+
+        // Posição/tamanho pedidos pelo HUD de opções (ou restaurados da configuração).
+        var vp = ImGuiHelpers.MainViewport;
+        if (this.pendingPos is { } pp)
+        {
+            this.Position = new Vector2(
+                Math.Clamp(pp.X, vp.Pos.X - 200f, vp.Pos.X + Math.Max(0f, vp.Size.X - 120f)),
+                Math.Clamp(pp.Y, vp.Pos.Y, vp.Pos.Y + Math.Max(0f, vp.Size.Y - 60f)));
+            this.PositionCondition = ImGuiCond.Always;
+        }
+        else
+        {
+            this.Position = null;
+        }
+
+        if (this.pendingSize is { } ps)
+        {
+            this.Size = new Vector2(Math.Clamp(ps.X, 340f, 4000f), Math.Clamp(ps.Y, 300f, 4000f));
+            this.SizeCondition = ImGuiCond.Always;
+        }
+        else
+        {
+            this.Size = new Vector2(940, 750);
+            this.SizeCondition = ImGuiCond.FirstUseEver;
+        }
     }
 
     public override void PostDraw()
     {
+        this.pendingPos = null;
+        this.pendingSize = null;
+
         if (this.stylePushed)
         {
             ImGui.PopStyleVar();
@@ -146,7 +230,6 @@ public sealed class EmulatorWindow : Window, IDisposable
         this.IsOpen = true;
         if (this.emulator.IsRunning)
         {
-            this.showSettings = false;
             this.Capturing = true;
             this.Toast("Esc minimiza o jogo");
         }
@@ -187,6 +270,8 @@ public sealed class EmulatorWindow : Window, IDisposable
         var draw = ImGui.GetWindowDrawList();
         var winPos = ImGui.GetWindowPos();
         var winSize = ImGui.GetWindowSize();
+        this.LastPos = winPos;
+        this.LastSize = winSize;
 
         this.DrawTvBody(draw, winPos, winSize, Math.Clamp(this.config.WindowOpacity, 0.2f, 1f), scale);
         this.DrawDragHandle(draw, winPos, winSize, scale);
@@ -358,9 +443,13 @@ public sealed class EmulatorWindow : Window, IDisposable
 
         var pos = wellMin + ((wellSize - size) * 0.5f);
         ImGui.SetCursorScreenPos(pos);
-        if (playing)
+        var mode = this.config.ScreenMode;
+        if (playing && mode != 4)
         {
-            ImGui.Image(this.texture!.Handle, size);
+            // Girar tela: inverte as coordenadas da textura (espelhar / virar / 180°).
+            var uv0 = mode switch { 1 => new Vector2(1f, 0f), 2 => new Vector2(0f, 1f), 3 => new Vector2(1f, 1f), _ => Vector2.Zero };
+            var uv1 = mode switch { 1 => new Vector2(0f, 1f), 2 => new Vector2(1f, 0f), 3 => new Vector2(0f, 0f), _ => Vector2.One };
+            ImGui.Image(this.texture!.Handle, size, uv0, uv1);
         }
         else
         {
@@ -374,7 +463,7 @@ public sealed class EmulatorWindow : Window, IDisposable
             this.menuOpenedFrame = ImGui.GetFrameCount();
         }
 
-        var menuVisible = !playing || this.menuOpen || this.showSettings;
+        var menuVisible = !playing || this.menuOpen;
         if (menuVisible)
         {
             this.DrawOsd(draw, pos, size, playing);
@@ -475,6 +564,7 @@ public sealed class EmulatorWindow : Window, IDisposable
                 }
             }),
             ("Opcoes", new Vector4(0.30f, 0.55f, 0.95f, 1f), this.OpenSettings),
+            ("Girar tela", new Vector4(0.30f, 0.80f, 0.70f, 1f), this.CycleScreen),
             (playing ? "Minimizar (Esc)" : "Fechar", new Vector4(0.50f, 0.54f, 0.64f, 1f), this.Minimize),
         };
 
@@ -590,14 +680,7 @@ public sealed class EmulatorWindow : Window, IDisposable
 
         try
         {
-            if (this.showSettings)
-            {
-                this.DrawSettingsOsd(draw, pos, size);
-            }
-            else
-            {
-                this.DrawOsdContent(draw, pos, size, playing);
-            }
+            this.DrawOsdContent(draw, pos, size, playing);
         }
         finally
         {
@@ -680,6 +763,7 @@ public sealed class EmulatorWindow : Window, IDisposable
             scrolling.Add(new OsdItem("SALVAR ESTADO", this.emulator.SaveState));
             scrolling.Add(new OsdItem("CARREGAR ESTADO", this.emulator.LoadState));
             scrolling.Add(new OsdItem("REINICIAR", this.emulator.Reset));
+            scrolling.Add(new OsdItem("GIRAR TELA", this.CycleScreen));
             scrolling.Add(new OsdItem("OPCOES", this.OpenSettings));
             scrolling.Add(new OsdItem("MINIMIZAR", this.Minimize));
             scrolling.Add(new OsdItem("ENCERRAR JOGO", () =>
@@ -738,7 +822,7 @@ public sealed class EmulatorWindow : Window, IDisposable
         {
             var min = new Vector2(boxMin.X + pad, rowY);
             var max = new Vector2(boxMax.X - pad, rowY + lineH);
-            var hovered = ImGui.IsMouseHoveringRect(min, max);
+            var hovered = ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(min, max);
             if (hovered)
             {
                 draw.AddRectFilled(min, max, green, 2f);
@@ -808,15 +892,9 @@ public sealed class EmulatorWindow : Window, IDisposable
 
     private void OpenSettings()
     {
-        this.showSettings = true;
-        this.settingsScroll = 0;
+        // As opções abrem num HUD em paralelo; o jogo continua onde está.
         this.Capturing = false;
-        this.input.Rebinding = null;
-        this.menuOpenedFrame = ImGui.GetFrameCount();
-        if (this.emulator.IsRunning)
-        {
-            this.menuOpen = true; // configurações abertas = jogo pausado
-        }
+        this.Options?.Toggle();
     }
 
     private void OpenFileDialog()
@@ -868,6 +946,25 @@ public sealed class EmulatorWindow : Window, IDisposable
         catch
         {
             // Sem explorer (ex.: Linux/Wine sem integração): o caminho continua visível na lista.
+        }
+    }
+
+    /// <summary>Desenha o painel de opções (usado pelo HUD) na área dada, com a fonte de OSD.</summary>
+    public void DrawOptions(Vector2 pos, Vector2 size)
+    {
+        IDisposable? font = null;
+        if (this.uiBuilder.MonoFontHandle.Available)
+        {
+            font = this.uiBuilder.MonoFontHandle.Push();
+        }
+
+        try
+        {
+            this.DrawSettingsOsd(ImGui.GetWindowDrawList(), pos, size);
+        }
+        finally
+        {
+            font?.Dispose();
         }
     }
 
@@ -936,6 +1033,40 @@ public sealed class EmulatorWindow : Window, IDisposable
             this.plugin.SaveConfig();
         }));
 
+        var mainVp = ImGuiHelpers.MainViewport;
+        var vpPos = mainVp.Pos;
+        var vpSize = mainVp.Size;
+        var curPos = this.LastPos - vpPos;
+        var curSize = this.LastSize;
+        rows.Add(new SettingRow(RowKind.Header, "TELA E POSICAO"));
+        rows.Add(new SettingRow(RowKind.Action, "GIRAR TELA", this.ScreenModeName, this.CycleScreen));
+        rows.Add(new SettingRow(
+            RowKind.Slider,
+            "DISTANCIA (X)",
+            ((int)curPos.X).ToString(CultureInfo.InvariantCulture) + " PX",
+            Fraction: Math.Clamp(curPos.X / Math.Max(1f, vpSize.X - curSize.X), 0f, 1f),
+            OnSlide: f => this.SetPlacement(vpPos + new Vector2(f * Math.Max(0f, vpSize.X - curSize.X), curPos.Y), null)));
+        rows.Add(new SettingRow(
+            RowKind.Slider,
+            "ALTURA (Y)",
+            ((int)curPos.Y).ToString(CultureInfo.InvariantCulture) + " PX",
+            Fraction: Math.Clamp(curPos.Y / Math.Max(1f, vpSize.Y - curSize.Y), 0f, 1f),
+            OnSlide: f => this.SetPlacement(vpPos + new Vector2(curPos.X, f * Math.Max(0f, vpSize.Y - curSize.Y)), null)));
+        rows.Add(new SettingRow(
+            RowKind.Slider,
+            "LARGURA",
+            ((int)curSize.X).ToString(CultureInfo.InvariantCulture) + " PX",
+            Fraction: Math.Clamp((curSize.X - 340f) / Math.Max(1f, Math.Max(340f, vpSize.X) - 340f), 0f, 1f),
+            OnSlide: f => this.SetPlacement(null, new Vector2(340f + (f * (Math.Max(340f, vpSize.X) - 340f)), curSize.Y))));
+        rows.Add(new SettingRow(
+            RowKind.Slider,
+            "ALTURA DA TV",
+            ((int)curSize.Y).ToString(CultureInfo.InvariantCulture) + " PX",
+            Fraction: Math.Clamp((curSize.Y - 300f) / Math.Max(1f, Math.Max(300f, vpSize.Y) - 300f), 0f, 1f),
+            OnSlide: f => this.SetPlacement(null, new Vector2(curSize.X, 300f + (f * (Math.Max(300f, vpSize.Y) - 300f))))));
+        rows.Add(new SettingRow(RowKind.Action, "CENTRALIZAR TV", OnClick: () =>
+            this.SetPlacement(vpPos + ((vpSize - curSize) * 0.5f), null)));
+
         rows.Add(new SettingRow(RowKind.Header, "TECLADO - CLIQUE E APERTE A TECLA"));
         foreach (var button in Enum.GetValues<SnesButton>())
         {
@@ -1003,7 +1134,7 @@ public sealed class EmulatorWindow : Window, IDisposable
             }
 
             var interactive = row.Kind != RowKind.Text && (row.OnClick != null || row.Kind == RowKind.Slider);
-            var hovered = interactive && ImGui.IsMouseHoveringRect(min, max);
+            var hovered = interactive && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(min, max);
             if (hovered)
             {
                 draw.AddRectFilled(min, max, green, 2f);
@@ -1058,16 +1189,19 @@ public sealed class EmulatorWindow : Window, IDisposable
             OsdText(draw, new Vector2(boxMax.X - pad - 12f, y - lineH + 2f), "v", amber, glow: false);
         }
 
-        DrawRow(new SettingRow(RowKind.Action, "< VOLTAR", OnClick: () =>
+        DrawRow(new SettingRow(RowKind.Action, "FECHAR OPCOES", OnClick: () =>
         {
-            this.showSettings = false;
             this.input.Rebinding = null;
-            this.menuOpenedFrame = ImGui.GetFrameCount();
+            if (this.Options != null)
+            {
+                this.Options.IsOpen = false;
+            }
         }), y);
 
         if (this.settingsDirty && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
         {
             this.settingsDirty = false;
+            this.CommitPlacement();
             this.plugin.SaveConfig();
         }
 
@@ -1078,8 +1212,12 @@ public sealed class EmulatorWindow : Window, IDisposable
     {
         if (string.IsNullOrEmpty(this.config.CorePath) || !File.Exists(this.config.CorePath))
         {
-            this.showSettings = true;
             this.coreStatus = "Baixe o core antes de abrir uma ROM.";
+            if (this.Options != null)
+            {
+                this.Options.IsOpen = true;
+            }
+
             return;
         }
 
@@ -1087,7 +1225,6 @@ public sealed class EmulatorWindow : Window, IDisposable
         {
             this.config.LastRomPath = romPath;
             this.plugin.SaveConfig();
-            this.showSettings = false;
             this.menuOpen = false;
             this.romPage = false;
             this.Capturing = true;

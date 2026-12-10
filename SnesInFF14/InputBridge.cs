@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Dalamud.Bindings.ImGui;
 using SnesInFF14.Emulation;
 
@@ -13,8 +16,21 @@ public sealed class InputBridge
 {
     private static readonly SnesButton[] AllButtons = Enum.GetValues<SnesButton>();
 
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    private static readonly Dictionary<ImGuiKey, int> VkMap = BuildVkMap();
+
     private readonly Configuration config;
+    private readonly HashSet<ImGuiKey> prevDown = new();
     private bool padBlocked;
+    private bool prevEsc;
 
     public InputBridge(Configuration config)
     {
@@ -51,7 +67,13 @@ public sealed class InputBridge
             this.padBlocked = true;
         }
 
-        if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+        // Reserva: lê também direto do Windows, caso o ImGui não receba as teclas neste ambiente.
+        var foreground = IsGameForeground();
+        var escNow = foreground && (GetAsyncKeyState(0x1B) & 0x8000) != 0;
+        var escEdge = escNow && !this.prevEsc;
+        this.prevEsc = escNow;
+
+        if (ImGui.IsKeyPressed(ImGuiKey.Escape, false) || escEdge)
         {
             exitRequested = true;
             return 0;
@@ -65,7 +87,7 @@ public sealed class InputBridge
         var mask = 0;
         foreach (var button in AllButtons)
         {
-            if (this.config.KeyMap.TryGetValue(button, out var key) && key != ImGuiKey.None && ImGui.IsKeyDown(key))
+            if (this.config.KeyMap.TryGetValue(button, out var key) && key != ImGuiKey.None && (ImGui.IsKeyDown(key) || IsDownRaw(key, foreground)))
             {
                 mask |= 1 << (int)button;
             }
@@ -88,10 +110,20 @@ public sealed class InputBridge
     /// <summary>Desfaz o bloqueio do controle (ao descarregar o plugin).</summary>
     public void Release()
     {
-        if (this.padBlocked)
+        if (!this.padBlocked)
         {
-            ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.NavEnableGamepad;
-            this.padBlocked = false;
+            return;
+        }
+
+        this.padBlocked = false;
+        try
+        {
+            var io = ImGui.GetIO();
+            io.ConfigFlags &= ~ImGuiConfigFlags.NavEnableGamepad;
+        }
+        catch
+        {
+            // ImGui indisponível (descarregando): nada a desfazer.
         }
     }
 
@@ -106,13 +138,89 @@ public sealed class InputBridge
                 continue;
             }
 
-            if (ImGui.IsKeyPressed(key, false))
+            var raw = VkMap.ContainsKey(key) && IsDownRaw(key, IsGameForeground());
+            var edge = raw && !this.prevDown.Contains(key);
+            if (raw)
+            {
+                this.prevDown.Add(key);
+            }
+            else
+            {
+                this.prevDown.Remove(key);
+            }
+
+            if (ImGui.IsKeyPressed(key, false) || edge)
             {
                 return key;
             }
         }
 
         return null;
+    }
+
+    private static bool IsGameForeground()
+    {
+        try
+        {
+            var hwnd = GetForegroundWindow();
+            if (hwnd == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            GetWindowThreadProcessId(hwnd, out var pid);
+            return pid == (uint)Environment.ProcessId;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsDownRaw(ImGuiKey key, bool foreground)
+    {
+        return foreground && VkMap.TryGetValue(key, out var vk) && (GetAsyncKeyState(vk) & 0x8000) != 0;
+    }
+
+    private static Dictionary<ImGuiKey, int> BuildVkMap()
+    {
+        var named = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["UpArrow"] = 0x26, ["DownArrow"] = 0x28, ["LeftArrow"] = 0x25, ["RightArrow"] = 0x27,
+            ["Enter"] = 0x0D, ["Space"] = 0x20, ["Tab"] = 0x09, ["Backspace"] = 0x08,
+            ["LeftShift"] = 0xA0, ["RightShift"] = 0xA1, ["LeftCtrl"] = 0xA2, ["RightCtrl"] = 0xA3,
+            ["LeftAlt"] = 0xA4, ["RightAlt"] = 0xA5,
+            ["Insert"] = 0x2D, ["Delete"] = 0x2E, ["Home"] = 0x24, ["End"] = 0x23, ["PageUp"] = 0x21, ["PageDown"] = 0x22,
+        };
+
+        var map = new Dictionary<ImGuiKey, int>();
+        foreach (var key in Enum.GetValues<ImGuiKey>())
+        {
+            var name = key.ToString();
+            int vk;
+            if (named.TryGetValue(name, out vk))
+            {
+                map[key] = vk;
+            }
+            else if (name.Length == 1 && name[0] >= 'A' && name[0] <= 'Z')
+            {
+                map[key] = name[0];
+            }
+            else if (name.Length == 4 && name.StartsWith("Key", StringComparison.Ordinal) && char.IsDigit(name[3]))
+            {
+                map[key] = name[3];
+            }
+            else if (name.Length == 2 && name[0] == '_' && char.IsDigit(name[1]))
+            {
+                map[key] = name[1];
+            }
+            else if (name.Length >= 2 && name.Length <= 3 && name[0] == 'F' && int.TryParse(name.AsSpan(1), out var f) && f >= 1 && f <= 12)
+            {
+                map[key] = 0x6F + f;
+            }
+        }
+
+        return map;
     }
 
     private static bool IsModifierMouseOrPad(ImGuiKey key)

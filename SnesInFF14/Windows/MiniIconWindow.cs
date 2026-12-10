@@ -158,26 +158,14 @@ public sealed class MiniIconWindow : Window, IDisposable
         }
         var origin = ImGui.GetItemRectMin();
 
-        // pulso suave (a cada ~1,8 s) e vibração curta a cada 4 s
-        var pulse = 0.5f + (0.5f * MathF.Sin(t * MathF.Tau / 1.8f));
-        var cycle = t % 4f;
-        var shake = cycle < 0.55f ? 1f - (cycle / 0.55f) : 0f;
-        var sx = MathF.Sin(t * 70f) * 2.4f * scale * shake;
-        var sy = MathF.Cos(t * 83f) * 1.5f * scale * shake;
-
-        var grow = 1f + (0.06f * pulse) + (hovered ? 0.10f : 0f);
+        // Movimento calmo: flutua devagar e "respira" de leve, sem brilho nem tremor.
+        var bob = MathF.Sin(t * MathF.Tau / 3.2f);
+        var sy = bob * 2.5f * scale;
+        var grow = 1f + (0.025f * bob) + (hovered ? 0.08f : 0f);
         var size = new Vector2(IconWidth * scale, IconWidth * scale / Aspect) * grow;
-        var center = origin + (box * 0.5f) + new Vector2(sx, sy);
+        var center = origin + (box * 0.5f) + new Vector2(0f, sy);
 
         var draw = ImGui.GetWindowDrawList();
-
-        // brilho pulsante atrás do ícone
-        for (var i = 0; i < 4; i++)
-        {
-            var alpha = (0.13f - (i * 0.03f)) * (0.55f + (0.45f * pulse));
-            var color = ImGui.GetColorU32(new Vector4(1f, 0.78f, 0.25f, Math.Max(alpha, 0f)));
-            draw.AddCircleFilled(center, (size.X * 0.42f) + (i * 5f * scale), color);
-        }
 
         var tex = this.icon;
         if (tex != null)
