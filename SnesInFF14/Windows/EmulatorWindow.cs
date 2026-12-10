@@ -816,6 +816,119 @@ public sealed class EmulatorWindow : IDisposable
             return;
         }
 
+        var mainVp = ImGuiHelpers.MainViewport;
+        var vpPos = mainVp.Pos;
+        var vpSize = mainVp.Size;
+        var w = Math.Min(480f * scale, vpSize.X - 20f);
+        var h = Math.Min(Math.Max(winSize.Y, 420f * scale), vpSize.Y - 20f);
+        var gap = 10f * scale;
+
+        var x = winPos.X + winSize.X + gap;
+        if (x + w > vpPos.X + vpSize.X)
+        {
+            x = winPos.X - w - gap;
+        }
+
+        if (x < vpPos.X)
+        {
+            x = vpPos.X + vpSize.X - w - 10f; // sem espaço dos lados: encosta na borda direita da tela
+        }
+
+        var y = Math.Clamp(winPos.Y, vpPos.Y + 10f, Math.Max(vpPos.Y + 10f, vpPos.Y + vpSize.Y - h - 10f));
+        this.hudMin = new Vector2(x, y);
+        this.hudMax = this.hudMin + new Vector2(w, h);
+
+        // Mouse sobre o HUD: o clique não passa para o jogo.
+        if (Over(this.hudMin, this.hudMax))
+        {
+            ImGui.SetNextFrameWantCaptureMouse(true);
+        }
+
+        var fg = ImGui.GetForegroundDrawList();
+        fg.AddRectFilled(this.hudMin, this.hudMax, Col(0.02f, 0.025f, 0.02f, 0.97f), 14f * scale);
+        fg.AddRect(this.hudMin + new Vector2(1f, 1f), this.hudMax - new Vector2(1f, 1f), Col(0.80f, 0.62f, 0.22f, 1f), 14f * scale, ImDrawFlags.None, 1.8f * scale);
+
+        IDisposable? font = null;
+        if (this.uiBuilder.MonoFontHandle.Available)
+        {
+            font = this.uiBuilder.MonoFontHandle.Push();
+        }
+
+        try
+        {
+            this.DrawSettingsOsd(fg, this.hudMin + new Vector2(6f, 6f) * scale, new Vector2(w, h) - new Vector2(12f, 12f) * scale);
+        }
+        finally
+        {
+            font?.Dispose();
+        }
+    }
+
+    private enum RowKind { Header, Text, Action, Toggle, Slider, Key }
+
+    private sealed record SettingRow(RowKind Kind, string Label, string Value = "", Action? OnClick = null, float Fraction = 0f, Action<float>? OnSlide = null);
+
+    /// <summary>Opções no mesmo estilo do menu da tela: texto verde de OSD sobre fundo preto, tudo por clique.</summary>
+    private void DrawSettingsOsd(ImDrawListPtr draw, Vector2 pos, Vector2 size)
+    {
+        var green = ImGui.GetColorU32(new Vector4(0.55f, 1f, 0.6f, 1f));
+        var greenDim = ImGui.GetColorU32(new Vector4(0.33f, 0.68f, 0.4f, 1f));
+        var amber = ImGui.GetColorU32(new Vector4(1f, 0.8f, 0.25f, 1f));
+        var black = ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 1f));
+
+        // Remapeamento de tecla em andamento: a próxima tecla vira o botão escolhido (Esc cancela).
+        if (this.input.Rebinding is { } rebinding)
+        {
+            ImGui.SetNextFrameWantCaptureKeyboard(true);
+            if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+            {
+                this.input.Rebinding = null;
+            }
+            else if (this.input.CaptureKey() is { } newKey)
+            {
+                this.config.KeyMap[rebinding] = newKey;
+                this.input.Rebinding = null;
+                this.plugin.SaveConfig();
+            }
+        }
+
+        var coreOk = !string.IsNullOrEmpty(this.config.CorePath) && File.Exists(this.config.CorePath);
+        var rows = new List<SettingRow>
+        {
+            new(RowKind.Header, "CORE SNES9X"),
+            new(RowKind.Text, "STATUS", coreOk ? "INSTALADO" : "NAO INSTALADO"),
+            new(RowKind.Action, this.downloading ? "BAIXANDO..." : coreOk ? "BAIXAR NOVAMENTE" : "BAIXAR CORE DO LIBRETRO", OnClick: this.downloading ? null : this.DownloadCore),
+        };
+
+        if (!string.IsNullOrEmpty(this.coreStatus))
+        {
+            rows.Add(new SettingRow(RowKind.Text, Ascii(this.coreStatus).ToUpperInvariant()));
+        }
+
+        rows.Add(new SettingRow(RowKind.Header, "AUDIO E JANELA"));
+        rows.Add(new SettingRow(
+            RowKind.Slider,
+            "VOLUME",
+            ((int)MathF.Round(this.config.Volume * 100f)).ToString(CultureInfo.InvariantCulture) + "%",
+            Fraction: this.config.Volume,
+            OnSlide: f => this.config.Volume = f));
+        rows.Add(new SettingRow(
+            RowKind.Slider,
+            "OPACIDADE",
+            ((int)MathF.Round(this.config.WindowOpacity * 100f)).ToString(CultureInfo.InvariantCulture) + "%",
+            Fraction: (Math.Clamp(this.config.WindowOpacity, 0.2f, 1f) - 0.2f) / 0.8f,
+            OnSlide: f => this.config.WindowOpacity = 0.2f + (f * 0.8f)));
+        rows.Add(new SettingRow(RowKind.Toggle, "SILENCIAR SEM FOCO", this.config.MuteWhenUnfocused ? "[X]" : "[ ]", () =>
+        {
+            this.config.MuteWhenUnfocused = !this.config.MuteWhenUnfocused;
+            this.plugin.SaveConfig();
+        }));
+        rows.Add(new SettingRow(RowKind.Toggle, "ESCALA INTEIRA", this.config.IntegerScale ? "[X]" : "[ ]", () =>
+        {
+            this.config.IntegerScale = !this.config.IntegerScale;
+            this.plugin.SaveConfig();
+        }));
+
         rows.Add(new SettingRow(RowKind.Header, "TV NO JOGO"));
         rows.Add(new SettingRow(RowKind.Action, "GIRAR TELA (LADO)", this.config.TvSide ? "ATRAS" : "FRENTE", this.TurnTv));
         rows.Add(new SettingRow(RowKind.Toggle, "ESPELHAR IMAGEM", this.config.TvMirror ? "[X]" : "[ ]", () =>
