@@ -3,13 +3,13 @@
     "Author": "yurammaruy",
     "Name": "SNES in FF14",
     "InternalName": "SnesInFF14",
-    "AssemblyVersion": "0.1.6.0",
-    "TestingAssemblyVersion": "0.1.6.0",
+    "AssemblyVersion": "0.1.8.0",
+    "TestingAssemblyVersion": "0.1.8.0",
     "Description": "Emulador de SNES (libretro/snes9x) em uma janela dentro do jogo. Enquanto captura, teclado e controle ficam dedicados ao emulador. Esc (ou L3+R3) devolve os controles ao FFXIV. Traga suas próprias ROMs.",
     "Punchline": "Jogue SNES dentro do FFXIV enquanto espera.",
     "ApplicableVersion": "any",
-"RepoUrl": "https://github.com/yurammaruy/SNESFF14",
-"IconUrl": "https://raw.githubusercontent.com/yurammaruy/SNESFF14/main/images/icon.png",
+    "RepoUrl": "https://github.com/yurammaruy/SNESFF14",
+    "IconUrl": "https://raw.githubusercontent.com/yurammaruy/SNESFF14/main/images/icon.png",
     "Tags": [
       "snes",
       "emulator",
@@ -22,9 +22,9 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1796904513,
-    "DownloadLinkInstall": "https://github.com/yurammaruy/SNESFF14/releases/download/v0.1.6.0/latest.zip",
-    "DownloadLinkTesting": "https://github.com/yurammaruy/SNESFF14/releases/download/v0.1.6.0/latest.zip",
-    "DownloadLinkUpdate": "https://github.com/yurammaruy/SNESFF14/releases/download/v0.1.6.0/latest.zip"
+    "LastUpdate": 1796905457,
+    "DownloadLinkInstall": "https://github.com/yurammaruy/SNESFF14/releases/download/v0.1.8.0/latest.zip",
+    "DownloadLinkTesting": "https://github.com/yurammaruy/SNESFF14/releases/download/v0.1.8.0/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/yurammaruy/SNESFF14/releases/download/v0.1.8.0/latest.zip"
   }
 ]
