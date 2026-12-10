@@ -54,6 +54,8 @@ public sealed class EmulatorWindow : Window, IDisposable
 
     private bool capturing;
     private bool showSettings;
+    private int settingsScroll;
+    private bool settingsDirty;
     private string coreStatus = string.Empty;
     private bool downloading;
 
@@ -90,16 +92,10 @@ public sealed class EmulatorWindow : Window, IDisposable
 
     public override void PreDraw()
     {
-        var flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoCollapse;
-        if (!this.showSettings)
-        {
-            flags |= ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
-        }
-
-        this.Flags = flags;
-
         // Sem moldura do ImGui: a TV é desenhada à mão e a janela fica sem margem interna.
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, this.showSettings ? new Vector2(16f, 16f) * ImGuiHelpers.GlobalScale : Vector2.Zero);
+        this.Flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoNav |
+                     ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         this.stylePushed = true;
     }
 
@@ -195,39 +191,97 @@ public sealed class EmulatorWindow : Window, IDisposable
         this.DrawTvBody(draw, winPos, winSize, Math.Clamp(this.config.WindowOpacity, 0.2f, 1f), scale);
         this.DrawDragHandle(draw, winPos, winSize, scale);
 
-        if (this.showSettings)
-        {
-            ImGui.SetCursorPos(new Vector2(16f, 26f) * scale);
-            if (ImGui.Button("< Voltar"))
-            {
-                this.showSettings = false;
-            }
-
-            ImGui.Separator();
-            this.DrawSettings();
-            return;
-        }
-
         this.DrawScreen(winPos, winSize, scale);
     }
 
-    private const float TopMargin = 22f;
-    private const float SideMargin = 14f;
-    private const float StripHeight = 34f;
+    private const float TopMargin = 28f;
+    private const float SideMargin = 20f;
+    private const float StripHeight = 40f;
+    private const float Bezel = 9f;
 
     private static uint Col(float r, float g, float b, float a = 1f) => ImGui.GetColorU32(new Vector4(r, g, b, a));
 
-    private void DrawTvBody(ImDrawListPtr draw, Vector2 pos, Vector2 size, float opacity, float scale)
+    /// <summary>Gabinete de uma TV de tubo: plástico escuro, moldura rebaixada da tela, parafusos, placa da marca e painel de controles.</summary>
+    private void DrawTvBody(ImDrawListPtr draw, Vector2 pos, Vector2 size, float a, float scale)
     {
-        var rounding = 18f * scale;
-        draw.AddRectFilled(pos, pos + size, Col(0.075f, 0.082f, 0.11f, opacity), rounding);
-        draw.AddRect(pos + new Vector2(1f, 1f), pos + size - new Vector2(1f, 1f), Col(0.26f, 0.28f, 0.40f, opacity), rounding, ImDrawFlags.None, 2f);
+        var end = pos + size;
+        var r = 22f * scale;
+
+        // plástico do gabinete + brilho suave no topo
+        draw.AddRectFilled(pos, end, Col(0.16f, 0.14f, 0.13f, a), r);
+        draw.AddRectFilledMultiColor(
+            pos + new Vector2(r * 0.6f, 3f * scale),
+            new Vector2(end.X - (r * 0.6f), pos.Y + (size.Y * 0.40f)),
+            Col(1f, 0.95f, 0.85f, 0.09f * a), Col(1f, 0.95f, 0.85f, 0.09f * a), Col(1f, 0.95f, 0.85f, 0f), Col(1f, 0.95f, 0.85f, 0f));
+        draw.AddRectFilledMultiColor(
+            new Vector2(pos.X + (r * 0.6f), end.Y - (size.Y * 0.22f)),
+            end - new Vector2(r * 0.6f, 3f * scale),
+            Col(0f, 0f, 0f, 0f), Col(0f, 0f, 0f, 0f), Col(0f, 0f, 0f, 0.28f * a), Col(0f, 0f, 0f, 0.28f * a));
+
+        // borda externa escura e filete claro interno (chanfro do plástico)
+        draw.AddRect(pos + new Vector2(1f, 1f), end - new Vector2(1f, 1f), Col(0.03f, 0.03f, 0.03f, a), r, ImDrawFlags.None, 2f * scale);
+        draw.AddRect(pos + new Vector2(4f, 4f) * scale, end - (new Vector2(4f, 4f) * scale), Col(0.42f, 0.37f, 0.33f, 0.75f * a), r - (3f * scale), ImDrawFlags.None, 1f * scale);
+
+        // moldura rebaixada da tela (chanfro: claro embaixo/direita, escuro em cima/esquerda)
+        var wMin = pos + (new Vector2(SideMargin, TopMargin) * scale);
+        var wMax = end - (new Vector2(SideMargin, SideMargin + StripHeight) * scale);
+        var bz = Bezel * scale;
+        var rMin = wMin - new Vector2(bz, bz);
+        var rMax = wMax + new Vector2(bz, bz);
+        draw.AddRectFilled(rMin, rMax, Col(0.045f, 0.04f, 0.04f, a), 17f * scale);
+        draw.AddRect(rMin + new Vector2(1.5f, 1.5f) * scale, rMax + new Vector2(1.5f, 1.5f) * scale, Col(0.50f, 0.44f, 0.38f, 0.65f * a), 17f * scale, ImDrawFlags.None, 2f * scale);
+        draw.AddRect(rMin, rMax, Col(0f, 0f, 0f, a), 17f * scale, ImDrawFlags.None, 2f * scale);
+
+        // aro dourado fino em volta do vidro
+        draw.AddRect(wMin - new Vector2(3f, 3f) * scale, wMax + new Vector2(3f, 3f) * scale, Col(0.80f, 0.62f, 0.22f, a), 14f * scale, ImDrawFlags.None, 1.6f * scale);
+
+        // painel dos controles (embaixo)
+        var panelMin = new Vector2(rMin.X, rMax.Y + (5f * scale));
+        var panelMax = new Vector2(rMax.X, end.Y - (9f * scale));
+        draw.AddRectFilled(panelMin, panelMax, Col(0.085f, 0.075f, 0.07f, a), 9f * scale);
+        draw.AddRect(panelMin, panelMax, Col(0.30f, 0.26f, 0.23f, 0.8f * a), 9f * scale, ImDrawFlags.None, 1f * scale);
+
+        // parafusos nos cantos
+        foreach (var c in new[]
+        {
+            pos + new Vector2(15f, 14f) * scale,
+            new Vector2(end.X - (15f * scale), pos.Y + (14f * scale)),
+            new Vector2(pos.X + (15f * scale), end.Y - (14f * scale)),
+            end - new Vector2(15f, 14f) * scale,
+        })
+        {
+            draw.AddCircleFilled(c, 4f * scale, Col(0.07f, 0.065f, 0.06f, a));
+            draw.AddCircleFilled(c - new Vector2(0.4f, 0.4f) * scale, 3.1f * scale, Col(0.50f, 0.47f, 0.43f, a));
+            draw.AddLine(c + new Vector2(-2.2f, 1.4f) * scale, c + new Vector2(2.2f, -1.4f) * scale, Col(0.12f, 0.11f, 0.10f, a), 1.2f * scale);
+        }
+
+        // placa da marca (centro do topo) e grade de ventilação (direita)
+        var brand = "SNES-VISION";
+        var bw = ImGui.CalcTextSize(brand).X + (22f * scale);
+        var bh = 17f * scale;
+        var bMin = new Vector2(pos.X + ((size.X - bw) * 0.5f), pos.Y + (5f * scale));
+        draw.AddRectFilled(bMin, bMin + new Vector2(bw, bh), Col(0.07f, 0.06f, 0.055f, a), 4f * scale);
+        draw.AddRect(bMin, bMin + new Vector2(bw, bh), Col(0.80f, 0.62f, 0.22f, 0.85f * a), 4f * scale, ImDrawFlags.None, 1f * scale);
+        draw.AddText(bMin + new Vector2(11f * scale, (bh - ImGui.GetTextLineHeight()) * 0.5f), Col(0.95f, 0.78f, 0.35f, a), brand);
+
+        for (var i = 0; i < 5; i++)
+        {
+            var vx = end.X - ((52f - (i * 6f)) * scale);
+            draw.AddRectFilled(new Vector2(vx, pos.Y + (8f * scale)), new Vector2(vx + (2.5f * scale), pos.Y + (19f * scale)), Col(0.05f, 0.045f, 0.04f, a), 1f * scale);
+        }
+
+        // alto-falante (esquerda do topo)
+        for (var i = 0; i < 5; i++)
+        {
+            var vx = pos.X + ((34f + (i * 6f)) * scale);
+            draw.AddRectFilled(new Vector2(vx, pos.Y + (8f * scale)), new Vector2(vx + (2.5f * scale), pos.Y + (19f * scale)), Col(0.05f, 0.045f, 0.04f, a), 1f * scale);
+        }
     }
 
     /// <summary>Faixa superior da moldura: arrastar daqui move a janela (não há barra de título).</summary>
     private void DrawDragHandle(ImDrawListPtr draw, Vector2 pos, Vector2 size, float scale)
     {
-        var h = TopMargin * scale;
+        var h = (TopMargin - 4f) * scale;
         ImGui.SetCursorScreenPos(pos);
         ImGui.InvisibleButton("##drag", new Vector2(size.X, h));
         if (ImGui.IsItemActive())
@@ -235,11 +289,9 @@ public sealed class EmulatorWindow : Window, IDisposable
             ImGui.SetWindowPos(ImGui.GetWindowPos() + ImGui.GetIO().MouseDelta);
         }
 
-        // três pontinhos de "pegada"
-        var c = pos + new Vector2(size.X * 0.5f, h * 0.5f + 1f);
-        for (var i = -1; i <= 1; i++)
+        if (ImGui.IsItemHovered())
         {
-            draw.AddCircleFilled(c + new Vector2(i * 7f * scale, 0f), 1.8f * scale, Col(0.45f, 0.48f, 0.6f, 0.9f));
+            ImGui.SetTooltip("Arraste para mover");
         }
     }
 
@@ -275,10 +327,8 @@ public sealed class EmulatorWindow : Window, IDisposable
             return;
         }
 
-        // Moldura dourada e "poço" preto da tela de tubo.
-        var amber = Col(0.91f, 0.70f, 0.23f);
-        draw.AddRect(wellMin - new Vector2(3f, 3f) * scale, wellMax + new Vector2(3f, 3f) * scale, amber, 14f * scale, ImDrawFlags.None, 2.5f * scale);
-        draw.AddRectFilled(wellMin, wellMax, Col(0f, 0f, 0f), 11f * scale);
+        // "Poço" preto do vidro da tela (a moldura é desenhada em DrawTvBody).
+        draw.AddRectFilled(wellMin, wellMax, Col(0f, 0f, 0f), 12f * scale);
 
         // Tamanho da tela: mantém a proporção do SNES dentro do poço.
         var avail = wellSize - new Vector2(10f, 10f) * scale;
@@ -324,7 +374,7 @@ public sealed class EmulatorWindow : Window, IDisposable
             this.menuOpenedFrame = ImGui.GetFrameCount();
         }
 
-        var menuVisible = !playing || this.menuOpen;
+        var menuVisible = !playing || this.menuOpen || this.showSettings;
         if (menuVisible)
         {
             this.DrawOsd(draw, pos, size, playing);
@@ -332,17 +382,27 @@ public sealed class EmulatorWindow : Window, IDisposable
 
         this.DrawToast(draw, pos, size);
 
-        if (this.config.CrtEnabled)
-        {
-            this.DrawCrt(draw, pos, size, rows, cols);
-        }
+        // Vidro da TV: cantos bem arredondados, bordas levemente escuras, reflexo suave e borda de captura.
+        var radius = 18f * scale;
+        var edge = Math.Min(size.X, size.Y) * 0.06f;
+        var shade = Col(0f, 0f, 0f, 0.30f);
+        var none = Col(0f, 0f, 0f, 0f);
+        var p2 = pos + size;
+        draw.AddRectFilledMultiColor(pos, new Vector2(p2.X, pos.Y + edge), shade, shade, none, none);
+        draw.AddRectFilledMultiColor(new Vector2(pos.X, p2.Y - edge), p2, none, none, shade, shade);
+        draw.AddRectFilledMultiColor(pos, new Vector2(pos.X + edge, p2.Y), shade, none, none, shade);
+        draw.AddRectFilledMultiColor(new Vector2(p2.X - edge, pos.Y), p2, none, shade, shade, none);
 
-        // Vidro da TV: cantos arredondados, brilho suave no alto e borda de captura.
-        var radius = 12f * scale;
-        RoundCorners(draw, pos, pos + size, radius, Col(0f, 0f, 0f));
-        var gloss = Col(1f, 1f, 1f, 0.07f);
+        RoundCorners(draw, pos, p2, radius, Col(0f, 0f, 0f));
+
+        var gloss = Col(1f, 1f, 1f, 0.06f);
         var clear = Col(1f, 1f, 1f, 0f);
-        draw.AddRectFilledMultiColor(pos, new Vector2(pos.X + size.X, pos.Y + (size.Y * 0.32f)), gloss, gloss, clear, clear);
+        draw.AddRectFilledMultiColor(pos + new Vector2(radius * 0.5f, 3f * scale), new Vector2(p2.X - (radius * 0.5f), pos.Y + (size.Y * 0.30f)), gloss, gloss, clear, clear);
+        draw.AddTriangleFilled(
+            pos + new Vector2(radius, 5f * scale),
+            pos + new Vector2(size.X * 0.42f, 5f * scale),
+            pos + new Vector2(radius, size.Y * 0.45f),
+            Col(1f, 1f, 1f, 0.035f));
 
         if (this.capturing)
         {
@@ -517,58 +577,6 @@ public sealed class EmulatorWindow : Window, IDisposable
         }
     }
 
-    /// <summary>
-    /// Efeito de TV de tubo sobre a imagem: linhas de varredura alinhadas às linhas do jogo,
-    /// grade entre pixels e escurecimento nas bordas. Tudo por draw list, sem shader.
-    /// </summary>
-    private void DrawCrt(ImDrawListPtr draw, Vector2 pos, Vector2 size, int rows, int cols)
-    {
-        rows = Math.Max(1, rows);
-        cols = Math.Max(1, cols);
-        var rowH = size.Y / rows;
-        var colW = size.X / cols;
-
-        // Linhas de varredura: escurece a parte de baixo de cada linha do jogo (só se houver pixels sobrando).
-        var scan = Math.Clamp(this.config.CrtScanlines, 0f, 1f);
-        if (scan > 0.01f && rowH >= 2f)
-        {
-            var color = ImGui.GetColorU32(new Vector4(0f, 0f, 0f, scan * 0.85f));
-            var thickness = Math.Max(1f, rowH * 0.4f);
-            for (var y = 0; y < rows; y++)
-            {
-                var y1 = pos.Y + ((y + 1) * rowH);
-                draw.AddRectFilled(new Vector2(pos.X, y1 - thickness), new Vector2(pos.X + size.X, y1), color);
-            }
-        }
-
-        // Grade vertical entre os pixels do jogo.
-        var grid = Math.Clamp(this.config.CrtPixelGrid, 0f, 1f);
-        if (grid > 0.01f && colW >= 2f)
-        {
-            var color = ImGui.GetColorU32(new Vector4(0f, 0f, 0f, grid * 0.6f));
-            for (var x = 1; x < cols; x++)
-            {
-                var x1 = pos.X + (x * colW);
-                draw.AddRectFilled(new Vector2(x1 - 0.5f, pos.Y), new Vector2(x1 + 0.5f, pos.Y + size.Y), color);
-            }
-        }
-
-        // Vignette: bordas mais escuras, como o vidro curvo de uma TV.
-        var vig = Math.Clamp(this.config.CrtVignette, 0f, 1f);
-        if (vig > 0.01f)
-        {
-            var edge = Math.Min(size.X, size.Y) * 0.14f;
-            var dark = ImGui.GetColorU32(new Vector4(0f, 0f, 0f, vig * 0.8f));
-            var clear = ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0f));
-            var p2 = pos + size;
-
-            draw.AddRectFilledMultiColor(pos, new Vector2(p2.X, pos.Y + edge), dark, dark, clear, clear);
-            draw.AddRectFilledMultiColor(new Vector2(pos.X, p2.Y - edge), p2, clear, clear, dark, dark);
-            draw.AddRectFilledMultiColor(pos, new Vector2(pos.X + edge, p2.Y), dark, clear, clear, dark);
-            draw.AddRectFilledMultiColor(new Vector2(p2.X - edge, pos.Y), p2, clear, dark, dark, clear);
-        }
-    }
-
     private readonly record struct OsdItem(string Text, Action OnClick, bool Dim = false);
 
     private void DrawOsd(ImDrawListPtr draw, Vector2 pos, Vector2 size, bool playing)
@@ -582,7 +590,14 @@ public sealed class EmulatorWindow : Window, IDisposable
 
         try
         {
-            this.DrawOsdContent(draw, pos, size, playing);
+            if (this.showSettings)
+            {
+                this.DrawSettingsOsd(draw, pos, size);
+            }
+            else
+            {
+                this.DrawOsdContent(draw, pos, size, playing);
+            }
         }
         finally
         {
@@ -794,7 +809,14 @@ public sealed class EmulatorWindow : Window, IDisposable
     private void OpenSettings()
     {
         this.showSettings = true;
+        this.settingsScroll = 0;
         this.Capturing = false;
+        this.input.Rebinding = null;
+        this.menuOpenedFrame = ImGui.GetFrameCount();
+        if (this.emulator.IsRunning)
+        {
+            this.menuOpen = true; // configurações abertas = jogo pausado
+        }
     }
 
     private void OpenFileDialog()
@@ -849,154 +871,207 @@ public sealed class EmulatorWindow : Window, IDisposable
         }
     }
 
-    private void DrawSettings()
+    private enum RowKind { Header, Text, Action, Toggle, Slider, Key }
+
+    private sealed record SettingRow(RowKind Kind, string Label, string Value = "", Action? OnClick = null, float Fraction = 0f, Action<float>? OnSlide = null);
+
+    /// <summary>Opções no mesmo estilo do menu da tela: texto verde de OSD sobre fundo preto, tudo por clique.</summary>
+    private void DrawSettingsOsd(ImDrawListPtr draw, Vector2 pos, Vector2 size)
     {
-        ImGui.TextUnformatted("Core snes9x");
-        var coreOk = !string.IsNullOrEmpty(this.config.CorePath) && File.Exists(this.config.CorePath);
-        ImGui.TextDisabled(coreOk ? this.config.CorePath : "Não instalado.");
+        var green = ImGui.GetColorU32(new Vector4(0.55f, 1f, 0.6f, 1f));
+        var greenDim = ImGui.GetColorU32(new Vector4(0.33f, 0.68f, 0.4f, 1f));
+        var amber = ImGui.GetColorU32(new Vector4(1f, 0.8f, 0.25f, 1f));
+        var black = ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 1f));
 
-        using (ImRaii.Disabled(this.downloading))
-        {
-            if (ImGui.Button(coreOk ? "Baixar novamente" : "Baixar core do libretro"))
-            {
-                this.DownloadCore();
-            }
-        }
-
-        if (!string.IsNullOrEmpty(this.coreStatus))
-        {
-            ImGui.TextWrapped(this.coreStatus);
-        }
-
-        ImGui.TextDisabled("Download de buildbot.libretro.com (core oficial). Nada é baixado sem você clicar.");
-        ImGui.Separator();
-
-        var volume = this.config.Volume;
-        if (ImGui.SliderFloat("Volume", ref volume, 0f, 1f))
-        {
-            this.config.Volume = volume;
-            this.plugin.SaveConfig();
-        }
-
-        var opacity = this.config.WindowOpacity;
-        if (ImGui.SliderFloat("Opacidade da janela", ref opacity, 0.2f, 1f))
-        {
-            this.config.WindowOpacity = opacity;
-            this.plugin.SaveConfig();
-        }
-
-        var mute = this.config.MuteWhenUnfocused;
-        if (ImGui.Checkbox("Silenciar quando a janela não estiver em foco", ref mute))
-        {
-            this.config.MuteWhenUnfocused = mute;
-            this.plugin.SaveConfig();
-        }
-
-        ImGui.Separator();
-        this.DrawPictureSettings();
-
-        ImGui.Separator();
-        this.DrawBindings();
-    }
-
-    private void DrawPictureSettings()
-    {
-        ImGui.TextUnformatted("Imagem");
-
-        var integer = this.config.IntegerScale;
-        if (ImGui.Checkbox("Escala inteira (pixels mais nítidos)", ref integer))
-        {
-            this.config.IntegerScale = integer;
-            this.plugin.SaveConfig();
-        }
-
-        var crt = this.config.CrtEnabled;
-        if (ImGui.Checkbox("Filtro de TV de tubo (CRT)", ref crt))
-        {
-            this.config.CrtEnabled = crt;
-            this.plugin.SaveConfig();
-        }
-
-        using (ImRaii.Disabled(!this.config.CrtEnabled))
-        {
-            var scan = this.config.CrtScanlines;
-            if (ImGui.SliderFloat("Linhas de varredura", ref scan, 0f, 1f))
-            {
-                this.config.CrtScanlines = scan;
-                this.plugin.SaveConfig();
-            }
-
-            var grid = this.config.CrtPixelGrid;
-            if (ImGui.SliderFloat("Grade entre pixels", ref grid, 0f, 1f))
-            {
-                this.config.CrtPixelGrid = grid;
-                this.plugin.SaveConfig();
-            }
-
-            var vig = this.config.CrtVignette;
-            if (ImGui.SliderFloat("Bordas escuras", ref vig, 0f, 1f))
-            {
-                this.config.CrtVignette = vig;
-                this.plugin.SaveConfig();
-            }
-        }
-
-        ImGui.TextDisabled("Linhas e grade só aparecem com a janela grande o bastante (cada pixel do jogo com 2+ pixels de tela).");
-    }
-
-    private void DrawBindings()
-    {
-        ImGui.TextUnformatted("Teclado (clique para remapear; Esc cancela)");
-
+        // Remapeamento de tecla em andamento: a próxima tecla vira o botão escolhido (Esc cancela).
         if (this.input.Rebinding is { } rebinding)
         {
-            ImGui.TextColored(new Vector4(1f, 0.8f, 0.25f, 1f), $"Pressione uma tecla para {rebinding}...");
-
             ImGui.SetNextFrameWantCaptureKeyboard(true);
             if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
             {
                 this.input.Rebinding = null;
             }
-            else if (this.input.CaptureKey() is { } key)
+            else if (this.input.CaptureKey() is { } newKey)
             {
-                this.config.KeyMap[rebinding] = key;
+                this.config.KeyMap[rebinding] = newKey;
                 this.input.Rebinding = null;
                 this.plugin.SaveConfig();
             }
-
-            return;
         }
 
-        if (ImGui.BeginTable("binds", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+        var coreOk = !string.IsNullOrEmpty(this.config.CorePath) && File.Exists(this.config.CorePath);
+        var rows = new List<SettingRow>
         {
-            ImGui.TableSetupColumn("Botão SNES");
-            ImGui.TableSetupColumn("Tecla");
-            ImGui.TableHeadersRow();
+            new(RowKind.Header, "CORE SNES9X"),
+            new(RowKind.Text, "STATUS", coreOk ? "INSTALADO" : "NAO INSTALADO"),
+            new(RowKind.Action, this.downloading ? "BAIXANDO..." : coreOk ? "BAIXAR NOVAMENTE" : "BAIXAR CORE DO LIBRETRO", OnClick: this.downloading ? null : this.DownloadCore),
+        };
 
-            foreach (var button in Enum.GetValues<SnesButton>())
-            {
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn();
-                ImGui.TextUnformatted(button.ToString());
-
-                ImGui.TableNextColumn();
-                this.config.KeyMap.TryGetValue(button, out var key);
-                if (ImGui.Button($"{(key == ImGuiKey.None ? "(nenhuma)" : key.ToString())}##k{button}", new Vector2(-1, 0)))
-                {
-                    this.input.Rebinding = button;
-                }
-            }
-
-            ImGui.EndTable();
+        if (!string.IsNullOrEmpty(this.coreStatus))
+        {
+            rows.Add(new SettingRow(RowKind.Text, Ascii(this.coreStatus).ToUpperInvariant()));
         }
 
-        if (ImGui.Button("Restaurar padrões"))
+        rows.Add(new SettingRow(RowKind.Header, "AUDIO E JANELA"));
+        rows.Add(new SettingRow(
+            RowKind.Slider,
+            "VOLUME",
+            ((int)MathF.Round(this.config.Volume * 100f)).ToString(CultureInfo.InvariantCulture) + "%",
+            Fraction: this.config.Volume,
+            OnSlide: f => this.config.Volume = f));
+        rows.Add(new SettingRow(
+            RowKind.Slider,
+            "OPACIDADE",
+            ((int)MathF.Round(this.config.WindowOpacity * 100f)).ToString(CultureInfo.InvariantCulture) + "%",
+            Fraction: (Math.Clamp(this.config.WindowOpacity, 0.2f, 1f) - 0.2f) / 0.8f,
+            OnSlide: f => this.config.WindowOpacity = 0.2f + (f * 0.8f)));
+        rows.Add(new SettingRow(RowKind.Toggle, "SILENCIAR SEM FOCO", this.config.MuteWhenUnfocused ? "[X]" : "[ ]", () =>
+        {
+            this.config.MuteWhenUnfocused = !this.config.MuteWhenUnfocused;
+            this.plugin.SaveConfig();
+        }));
+        rows.Add(new SettingRow(RowKind.Toggle, "ESCALA INTEIRA", this.config.IntegerScale ? "[X]" : "[ ]", () =>
+        {
+            this.config.IntegerScale = !this.config.IntegerScale;
+            this.plugin.SaveConfig();
+        }));
+
+        rows.Add(new SettingRow(RowKind.Header, "TECLADO - CLIQUE E APERTE A TECLA"));
+        foreach (var button in Enum.GetValues<SnesButton>())
+        {
+            var b = button;
+            this.config.KeyMap.TryGetValue(b, out var key);
+            var waiting = this.input.Rebinding == b;
+            var keyText = waiting ? "APERTE UMA TECLA..." : key == ImGuiKey.None ? "(NENHUMA)" : key.ToString().ToUpperInvariant();
+            rows.Add(new SettingRow(RowKind.Key, b.ToString().ToUpperInvariant(), keyText, () => this.input.Rebinding = b));
+        }
+
+        rows.Add(new SettingRow(RowKind.Action, "RESTAURAR TECLAS", OnClick: () =>
         {
             this.config.KeyMap = Configuration.DefaultKeys();
             this.plugin.SaveConfig();
+        }));
+        rows.Add(new SettingRow(RowKind.Text, "ESC MINIMIZA O JOGO. SO TECLADO."));
+
+        // ---- geometria da caixa
+        var lineH = ImGui.GetTextLineHeight() * 1.5f;
+        var pad = 12f;
+        var boxW = Math.Min(size.X - 16f, 540f);
+        var inner = boxW - (pad * 2);
+        var titleH = lineH * 2.2f;
+        var avail = size.Y - 16f - titleH - lineH - (pad * 2);
+        var maxRows = Math.Max(1, (int)(avail / lineH));
+        var visible = Math.Min(rows.Count, maxRows);
+        var boxH = titleH + (visible * lineH) + lineH + (pad * 2);
+        var boxMin = pos + new Vector2((size.X - boxW) * 0.5f, Math.Max(8f, (size.Y - boxH) * 0.5f));
+        var boxMax = boxMin + new Vector2(boxW, boxH);
+
+        draw.AddRectFilled(boxMin, boxMax, ImGui.GetColorU32(new Vector4(0f, 0.02f, 0f, 0.96f)), 6f);
+        draw.AddRect(boxMin, boxMax, greenDim, 6f, ImDrawFlags.None, 2f);
+
+        if (ImGui.IsMouseHoveringRect(boxMin, boxMax) && ImGui.GetIO().MouseWheel != 0f)
+        {
+            this.settingsScroll -= Math.Sign(ImGui.GetIO().MouseWheel);
         }
 
-        ImGui.TextDisabled("Esc minimiza o emulador. Controle (gamepad) não é suportado: o FFXIV continuaria recebendo os botões.");
+        this.settingsScroll = Math.Clamp(this.settingsScroll, 0, Math.Max(0, rows.Count - visible));
+
+        // ---- título
+        var y = boxMin.Y + pad;
+        var title = "OPCOES";
+        OsdText(draw, new Vector2(boxMin.X + ((boxW - ImGui.CalcTextSize(title).X) * 0.5f), y), title, green);
+        y += lineH;
+        var sub = "-- SNES IN FF14 --";
+        OsdText(draw, new Vector2(boxMin.X + ((boxW - ImGui.CalcTextSize(sub).X) * 0.5f), y), sub, greenDim);
+        y += lineH * 1.2f;
+
+        Action? pending = null;
+        var io = ImGui.GetIO();
+        var clicked = ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ImGui.GetFrameCount() != this.menuOpenedFrame;
+        var down = ImGui.IsMouseDown(ImGuiMouseButton.Left) && ImGui.GetFrameCount() != this.menuOpenedFrame;
+
+        void DrawRow(SettingRow row, float rowY)
+        {
+            var min = new Vector2(boxMin.X + pad, rowY);
+            var max = new Vector2(boxMax.X - pad, rowY + lineH);
+            var textY = rowY + ((lineH - ImGui.GetTextLineHeight()) * 0.5f);
+
+            if (row.Kind == RowKind.Header)
+            {
+                OsdText(draw, new Vector2(min.X + 6f, textY), Fit(row.Label, inner - 12f), amber);
+                return;
+            }
+
+            var interactive = row.Kind != RowKind.Text && (row.OnClick != null || row.Kind == RowKind.Slider);
+            var hovered = interactive && ImGui.IsMouseHoveringRect(min, max);
+            if (hovered)
+            {
+                draw.AddRectFilled(min, max, green, 2f);
+            }
+
+            var fg = hovered ? black : (row.Kind == RowKind.Text ? greenDim : green);
+            OsdText(draw, new Vector2(min.X + 6f, textY), Fit(row.Label, inner * 0.55f), fg, glow: !hovered);
+
+            var valueW = row.Value.Length > 0 ? ImGui.CalcTextSize(row.Value).X : 0f;
+            if (row.Value.Length > 0)
+            {
+                OsdText(draw, new Vector2(max.X - 6f - valueW, textY), row.Value, fg, glow: !hovered);
+            }
+
+            if (row.Kind == RowKind.Slider)
+            {
+                var bx0 = min.X + (inner * 0.46f);
+                var bx1 = max.X - 14f - Math.Max(valueW, 44f);
+                var cy = rowY + (lineH * 0.5f);
+                if (bx1 - bx0 > 20f)
+                {
+                    var barCol = hovered ? black : greenDim;
+                    draw.AddRect(new Vector2(bx0, cy - 4f), new Vector2(bx1, cy + 4f), barCol, 2f, ImDrawFlags.None, 1.5f);
+                    draw.AddRectFilled(new Vector2(bx0 + 2f, cy - 2f), new Vector2(bx0 + 2f + ((bx1 - bx0 - 4f) * Math.Clamp(row.Fraction, 0f, 1f)), cy + 2f), hovered ? black : green, 1f);
+
+                    if (hovered && down && row.OnSlide != null)
+                    {
+                        row.OnSlide(Math.Clamp((io.MousePos.X - bx0) / (bx1 - bx0), 0f, 1f));
+                        this.settingsDirty = true;
+                    }
+                }
+            }
+            else if (hovered && clicked && row.OnClick != null)
+            {
+                pending = row.OnClick;
+            }
+        }
+
+        for (var i = 0; i < visible; i++)
+        {
+            DrawRow(rows[this.settingsScroll + i], y);
+            y += lineH;
+        }
+
+        if (this.settingsScroll > 0)
+        {
+            OsdText(draw, new Vector2(boxMax.X - pad - 12f, boxMin.Y + pad + 2f), "^", amber, glow: false);
+        }
+
+        if (this.settingsScroll + visible < rows.Count)
+        {
+            OsdText(draw, new Vector2(boxMax.X - pad - 12f, y - lineH + 2f), "v", amber, glow: false);
+        }
+
+        DrawRow(new SettingRow(RowKind.Action, "< VOLTAR", OnClick: () =>
+        {
+            this.showSettings = false;
+            this.input.Rebinding = null;
+            this.menuOpenedFrame = ImGui.GetFrameCount();
+        }), y);
+
+        if (this.settingsDirty && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            this.settingsDirty = false;
+            this.plugin.SaveConfig();
+        }
+
+        pending?.Invoke();
     }
 
     public void StartRom(string romPath)
@@ -1068,6 +1143,7 @@ public sealed class EmulatorWindow : Window, IDisposable
     public void Dispose()
     {
         this.Capturing = false;
+        this.input.Release();
         this.texture?.Dispose();
         while (this.retired.Count > 0)
         {

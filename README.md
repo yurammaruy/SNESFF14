@@ -17,7 +17,7 @@ Enquanto a janela está **capturando**, o teclado fica dedicado ao emulador e n�
 2. Adicione esta URL e salve (ícone de +, depois o de disquete):
 
    ```
-   https://raw.githubusercontent.com/yurammaruy/SnesInFF14/main/repo.json
+   https://raw.githubusercontent.com/yurammaruy/SNESFF14/main/repo.json
    ```
 
 3. Abra `/xlplugins` → **All Plugins**, procure **SNES in FF14** e instale.
@@ -28,10 +28,10 @@ Enquanto a janela está **capturando**, o teclado fica dedicado ao emulador e n�
 - Na primeira vez: **OPCOES > Baixar core do libretro** (baixa o `snes9x_libretro.dll` oficial de buildbot.libretro.com, só quando você clica).
 - Coloque suas ROMs na pasta de ROMs (o plugin cria sozinho; o botão **PASTA DE ROMS** abre ela) e escolha o jogo na lista.
 - A janela é uma **TV de tubo** sem barra de título: arraste pela faixa de cima da moldura para mover e pelo canto de baixo para redimensionar. A tela é preta; **sem jogo carregado o menu fica sempre visível**. Com um jogo rodando, **clique na tela** para abrir o menu (o jogo pausa enquanto ele está aberto).
-- **Teclado:** enquanto o emulador captura, as teclas vão só para o jogo de SNES. Controle (gamepad) não é suportado, porque não dá para isolá-lo do FFXIV com segurança.
-- **Esc minimiza**: o jogo pausa, o som zera e um pequeno ícone de controle fica pulsando no canto inferior direito. Clique nele para voltar de onde parou.
+- **Teclado:** enquanto o emulador captura, as teclas vão só para o jogo de SNES. O jogo de SNES é controlado só pelo teclado; enquanto captura, o plugin também bloqueia teclado e controle para o FFXIV.
+- **Esc minimiza**: o jogo pausa, o som zera e um pequeno ícone de controle fica pulsando no canto inferior direito. Clique nele para voltar de onde parou; **arraste-o** para mudar de lugar.
 - Na faixa de baixo da TV: LED de estado (verde = teclado no emulador), volume e três botões (menu, opções, minimizar).
-- Em **OPCOES** dá para remapear o teclado, ligar o **filtro de TV de tubo (CRT)** e a escala inteira, e ajustar volume e opacidade.
+- Em **OPCOES** dá para remapear o teclado, usar a escala inteira e ajustar volume e opacidade.
 - Estados salvos e save RAM ficam na pasta de configuração do plugin, por ROM.
 
 ## Compilar

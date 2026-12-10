@@ -45,31 +45,40 @@ jobs:
           if (-not $z) { throw "latest.zip não foi gerado pelo build" }
           "path=$($z.FullName)" >> $env:GITHUB_OUTPUT
 
-      - name: Atualizar repo.json
-        shell: pwsh
-        run: |
-          $v = "${{ steps.ver.outputs.version }}"
-          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/latest.zip"
-          $json = Get-Content repo.json -Raw | ConvertFrom-Json
-          $p = $json[0]
-          $p.AssemblyVersion = $v
-          $p.TestingAssemblyVersion = $v
-          $p.DownloadLinkInstall = $url
-          $p.DownloadLinkTesting = $url
-          $p.DownloadLinkUpdate = $url
-          $p.LastUpdate = [int][double]::Parse((Get-Date -UFormat %s))
-          ConvertTo-Json -InputObject @($p) -Depth 10 | Set-Content repo.json -Encoding utf8
-
-      - name: Commitar repo.json
-        shell: pwsh
-        run: |
-          git config user.name "github-actions"
-          git config user.email "actions@github.com"
-          git add repo.json
-          git commit -m "Atualiza repo.json para ${{ github.ref_name }}" || Write-Host "sem mudanças"
-          git push origin HEAD:main
-
+      # O release sai primeiro: assim ele existe mesmo se a atualização do repo.json precisar de nova tentativa.
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ steps.zip.outputs.path }}
+
+      - name: Atualizar repo.json na main
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/latest.zip"
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+
+          for ($try = 1; $try -le 5; $try++) {
+            # Sempre parte da main mais recente (você pode ter enviado commits depois da tag).
+            git fetch origin main
+            git reset --hard origin/main
+
+            $json = Get-Content repo.json -Raw | ConvertFrom-Json
+            $p = $json[0]
+            $p.AssemblyVersion = $v
+            $p.TestingAssemblyVersion = $v
+            $p.DownloadLinkInstall = $url
+            $p.DownloadLinkTesting = $url
+            $p.DownloadLinkUpdate = $url
+            $p.LastUpdate = [int][double]::Parse((Get-Date -UFormat %s))
+            ConvertTo-Json -InputObject @($p) -Depth 10 | Set-Content repo.json -Encoding utf8
+
+            git add repo.json
+            git commit -m "Atualiza repo.json para ${{ github.ref_name }}"
+            git push origin HEAD:main
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Write-Host "push recusado (tentativa $try); tentando de novo..."
+            Start-Sleep -Seconds 3
+          }
+          throw "não foi possível enviar o repo.json depois de 5 tentativas"

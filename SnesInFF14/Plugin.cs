@@ -19,15 +19,21 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Emulator emulator;
     private readonly EmulatorWindow window;
     private readonly MiniIconWindow miniWindow;
+    private readonly IKeyState keyState;
+    private readonly IFramework framework;
 
     public Plugin(
         IDalamudPluginInterface pluginInterface,
         ICommandManager commands,
         ITextureProvider textures,
+        IKeyState keyState,
+        IFramework framework,
         IPluginLog log)
     {
         this.pluginInterface = pluginInterface;
         this.commands = commands;
+        this.keyState = keyState;
+        this.framework = framework;
 
         this.Config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
@@ -45,7 +51,7 @@ public sealed class Plugin : IDalamudPlugin
 
         var input = new InputBridge(this.Config);
         this.window = new EmulatorWindow(this, this.Config, this.emulator, input, textures, pluginInterface.UiBuilder);
-        this.miniWindow = new MiniIconWindow(this.window, this.emulator, textures);
+        this.miniWindow = new MiniIconWindow(this, this.window, this.emulator, textures);
         this.windows.AddWindow(this.window);
         this.windows.AddWindow(this.miniWindow);
 
@@ -54,6 +60,7 @@ public sealed class Plugin : IDalamudPlugin
             HelpMessage = "/snes  abre/minimiza o emulador.  /snes <caminho da rom>  abre uma ROM.  /snes pause  pausa/continua.",
         });
 
+        framework.Update += this.OnFrameworkUpdate;
         pluginInterface.UiBuilder.Draw += this.windows.Draw;
         pluginInterface.UiBuilder.OpenMainUi += this.Toggle;
         pluginInterface.UiBuilder.OpenConfigUi += this.Toggle;
@@ -66,6 +73,15 @@ public sealed class Plugin : IDalamudPlugin
     public string RomDirectory { get; }
 
     public void SaveConfig() => this.pluginInterface.SavePluginConfig(this.Config);
+
+    // Enquanto o emulador captura, o FFXIV não pode "ver" nenhuma tecla: zera o buffer de teclas do jogo a cada tick.
+    private void OnFrameworkUpdate(IFramework fw)
+    {
+        if (this.window.Capturing && this.emulator.IsRunning)
+        {
+            this.keyState.ClearAll();
+        }
+    }
 
     private void Toggle() => this.window.Toggle();
 
@@ -90,6 +106,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        this.framework.Update -= this.OnFrameworkUpdate;
         this.pluginInterface.UiBuilder.Draw -= this.windows.Draw;
         this.pluginInterface.UiBuilder.OpenMainUi -= this.Toggle;
         this.pluginInterface.UiBuilder.OpenConfigUi -= this.Toggle;

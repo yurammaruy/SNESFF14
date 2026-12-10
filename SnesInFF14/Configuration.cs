@@ -20,12 +20,11 @@ public class Configuration : IPluginConfiguration
     public int Scale { get; set; } = 3;
     public bool PauseWhenReleased { get; set; } = false;
 
-    // Filtro de imagem estilo TV de tubo (CRT).
     public bool IntegerScale { get; set; } = true;
-    public bool CrtEnabled { get; set; } = true;
-    public float CrtScanlines { get; set; } = 0.35f;
-    public float CrtPixelGrid { get; set; } = 0.15f;
-    public float CrtVignette { get; set; } = 0.35f;
+
+    // Posição do ícone minimizado: distância (em pixels sem escala) das bordas direita e inferior da tela.
+    public float MiniRight { get; set; } = 14f;
+    public float MiniBottom { get; set; } = 58f;
 
     /// <summary>SnesButton -> ImGuiKey (teclado). 0 = sem tecla.</summary>
     public Dictionary<SnesButton, ImGuiKey> KeyMap { get; set; } = DefaultKeys();

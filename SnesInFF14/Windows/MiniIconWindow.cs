@@ -20,12 +20,15 @@ public sealed class MiniIconWindow : Window, IDisposable
     private const float IconWidth = 64f;     // largura em pixels (sem escala da interface)
     private const float Aspect = 256f / 134f; // largura / altura do gamepad.png
 
+    private readonly Plugin plugin;
     private readonly EmulatorWindow main;
     private readonly Emulator emulator;
     private IDalamudTextureWrap? icon;
     private bool disposed;
+    private bool dragging;
+    private float dragDistance;
 
-    public MiniIconWindow(EmulatorWindow main, Emulator emulator, ITextureProvider textures)
+    public MiniIconWindow(Plugin plugin, EmulatorWindow main, Emulator emulator, ITextureProvider textures)
         : base(
             "##SnesInFF14Mini",
             ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove |
@@ -33,6 +36,7 @@ public sealed class MiniIconWindow : Window, IDisposable
             ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav |
             ImGuiWindowFlags.AlwaysAutoResize)
     {
+        this.plugin = plugin;
         this.main = main;
         this.emulator = emulator;
 
@@ -94,10 +98,13 @@ public sealed class MiniIconWindow : Window, IDisposable
         var vp = ImGuiHelpers.MainViewport;
         var box = BoxSize(scale);
 
-        // Canto inferior direito, um pouco acima da barra de status do jogo.
-        this.Position = new Vector2(
-            vp.Pos.X + vp.Size.X - box.X - (14f * scale),
-            vp.Pos.Y + vp.Size.Y - box.Y - (58f * scale));
+        // Posição escolhida pelo usuário (arrastando o ícone); padrão: canto inferior direito.
+        var cfg = this.plugin.Config;
+        var x = vp.Pos.X + vp.Size.X - box.X - (cfg.MiniRight * scale);
+        var y = vp.Pos.Y + vp.Size.Y - box.Y - (cfg.MiniBottom * scale);
+        x = Math.Clamp(x, vp.Pos.X, Math.Max(vp.Pos.X, vp.Pos.X + vp.Size.X - box.X));
+        y = Math.Clamp(y, vp.Pos.Y, Math.Max(vp.Pos.Y, vp.Pos.Y + vp.Size.Y - box.Y));
+        this.Position = new Vector2(x, y);
         this.PositionCondition = ImGuiCond.Always;
     }
 
@@ -110,7 +117,45 @@ public sealed class MiniIconWindow : Window, IDisposable
         ImGui.SetCursorPos(Vector2.Zero);
         ImGui.InvisibleButton("##miniicon", box);
         var hovered = ImGui.IsItemHovered();
-        var clicked = ImGui.IsItemClicked(ImGuiMouseButton.Left);
+
+        // Arrastar (movimento > 5 px) muda a posição; um clique simples abre o emulador.
+        var clicked = false;
+        if (ImGui.IsItemActivated())
+        {
+            this.dragging = false;
+            this.dragDistance = 0f;
+        }
+
+        if (ImGui.IsItemActive())
+        {
+            var delta = ImGui.GetIO().MouseDelta;
+            this.dragDistance += delta.Length();
+            if (this.dragDistance > 5f * scale)
+            {
+                this.dragging = true;
+            }
+
+            if (this.dragging)
+            {
+                var cfg = this.plugin.Config;
+                cfg.MiniRight = Math.Max(0f, cfg.MiniRight - (delta.X / scale));
+                cfg.MiniBottom = Math.Max(0f, cfg.MiniBottom - (delta.Y / scale));
+            }
+        }
+
+        if (ImGui.IsItemDeactivated())
+        {
+            if (this.dragging)
+            {
+                this.plugin.SaveConfig();
+            }
+            else if (ImGui.IsItemHovered())
+            {
+                clicked = true;
+            }
+
+            this.dragging = false;
+        }
         var origin = ImGui.GetItemRectMin();
 
         // pulso suave (a cada ~1,8 s) e vibração curta a cada 4 s
@@ -145,9 +190,9 @@ public sealed class MiniIconWindow : Window, IDisposable
             draw.AddCircleFilled(center, size.Y * 0.4f, ImGui.GetColorU32(new Vector4(0.6f, 0.55f, 0.9f, 1f)));
         }
 
-        if (hovered)
+        if (hovered && !this.dragging)
         {
-            ImGui.SetTooltip("SNES pausado - clique para voltar ao jogo");
+            ImGui.SetTooltip("SNES pausado - clique para voltar ao jogo\narraste para mudar de lugar");
         }
 
         if (clicked)

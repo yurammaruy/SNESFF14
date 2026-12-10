@@ -2,7 +2,7 @@
   <PropertyGroup>
     <Version>0.1.0.0</Version>
     <Description>Jogue SNES dentro do FFXIV enquanto espera filas, crafts e outros momentos de espera.</Description>
-    <PackageProjectUrl>https://github.com/yurammaruy/SnesInFF14</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/yurammaruy/SNESFF14</PackageProjectUrl>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>

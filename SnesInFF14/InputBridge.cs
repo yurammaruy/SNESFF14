@@ -7,13 +7,14 @@ namespace SnesInFF14;
 /// <summary>
 /// Lê o teclado (via ImGui) e produz a máscara do joypad SNES.
 /// Enquanto "capturando", o teclado é reservado ao ImGui: o Dalamud não repassa essas teclas ao jogo.
-/// Controle (gamepad) não é suportado: não foi possível isolá-lo do FFXIV de forma confiável.
+/// O controle (gamepad) também é bloqueado para o jogo enquanto captura, mas o emulador é jogado só pelo teclado.
 /// </summary>
 public sealed class InputBridge
 {
     private static readonly SnesButton[] AllButtons = Enum.GetValues<SnesButton>();
 
     private readonly Configuration config;
+    private bool padBlocked;
 
     public InputBridge(Configuration config)
     {
@@ -27,13 +28,28 @@ public sealed class InputBridge
     public ushort Poll(bool capturing, out bool exitRequested)
     {
         exitRequested = false;
+        var io = ImGui.GetIO();
         if (!capturing)
         {
+            // Devolve a navegação por controle ao estado normal.
+            if (this.padBlocked)
+            {
+                io.ConfigFlags &= ~ImGuiConfigFlags.NavEnableGamepad;
+                this.padBlocked = false;
+            }
+
             return 0;
         }
 
         // Reserva o teclado ao ImGui (e portanto ao emulador) neste frame.
         ImGui.SetNextFrameWantCaptureKeyboard(true);
+
+        // Navegação por controle ligada no ImGui: o Dalamud deixa de repassar o controle ao jogo.
+        if (!this.padBlocked)
+        {
+            io.ConfigFlags |= ImGuiConfigFlags.NavEnableGamepad;
+            this.padBlocked = true;
+        }
 
         if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
         {
@@ -67,6 +83,16 @@ public sealed class InputBridge
         }
 
         return (ushort)mask;
+    }
+
+    /// <summary>Desfaz o bloqueio do controle (ao descarregar o plugin).</summary>
+    public void Release()
+    {
+        if (this.padBlocked)
+        {
+            ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.NavEnableGamepad;
+            this.padBlocked = false;
+        }
     }
 
     /// <summary>Devolve a próxima tecla pressionada (para remapear), ou null.</summary>
