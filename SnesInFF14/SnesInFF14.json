@@ -3,9 +3,17 @@
   "Name": "SNES in FF14",
   "InternalName": "SnesInFF14",
   "Punchline": "Jogue SNES dentro do FFXIV enquanto espera.",
-  "Description": "Emulador de SNES (libretro/snes9x) numa TV de tubo dentro do jogo. Enquanto captura, o teclado fica dedicado ao emulador. Esc minimiza (pausa e silencia) e um ícone de controle fica no canto da tela. Traga suas próprias ROMs.",
-  "Tags": [ "snes", "emulator", "retro", "utility", "fun" ],
+  "Description": "Emulador de SNES (libretro/snes9x) numa TV dentro do jogo, à frente do seu personagem. Enquanto captura, o teclado fica dedicado ao emulador. Esc minimiza (pausa e silencia) e um ícone de controle fica no canto da tela. Traga suas próprias ROMs.",
+  "Tags": [
+    "snes",
+    "emulator",
+    "retro",
+    "utility",
+    "fun"
+  ],
   "RepoUrl": "https://github.com/yurammaruy/SNESFF14",
   "ApplicableVersion": "any",
-  "CategoryTags": [ "other" ]
+  "CategoryTags": [
+    "other"
+  ]
 }

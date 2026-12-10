@@ -9,7 +9,7 @@ namespace SnesInFF14;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = 2;
 
     public string LastRomPath { get; set; } = string.Empty;
     public string CorePath { get; set; } = string.Empty;
@@ -22,15 +22,18 @@ public class Configuration : IPluginConfiguration
 
     public bool IntegerScale { get; set; } = true;
 
-    /// <summary>0 normal, 1 espelhada, 2 invertida, 3 girada 180°, 4 verso (tela preta).</summary>
-    public int ScreenMode { get; set; } = 0;
+    // TV dentro do jogo (distâncias em unidades do jogo, ~metros).
+    public bool TvSide { get; set; } = false;     // true = TV do lado oposto do personagem ("girar tela")
+    public bool TvMirror { get; set; } = false;
+    public bool TvFlipV { get; set; } = false;
+    public float TvDistance { get; set; } = 4f;
+    public float TvHeight { get; set; } = 2.2f;
+    public float TvWidth { get; set; } = 3.2f;
 
-    // Posição e tamanho da TV (distância, altura, dimensões).
-    public bool TvPlaced { get; set; } = false;
-    public float TvX { get; set; }
-    public float TvY { get; set; }
-    public float TvW { get; set; } = 940f;
-    public float TvH { get; set; } = 750f;
+    // Barra de controles (HUD 2D).
+    public bool BarPlaced { get; set; } = false;
+    public float BarX { get; set; }
+    public float BarY { get; set; }
 
     // Posição do ícone minimizado: distância (em pixels sem escala) das bordas direita e inferior da tela.
     public float MiniRight { get; set; } = 14f;

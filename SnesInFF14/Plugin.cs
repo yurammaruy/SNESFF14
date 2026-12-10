@@ -26,6 +26,8 @@ public sealed class Plugin : IDalamudPlugin
         ITextureProvider textures,
         IKeyState keyState,
         IFramework framework,
+        IObjectTable objects,
+        IGameGui gameGui,
         IPluginLog log)
     {
         this.pluginInterface = pluginInterface;
@@ -48,7 +50,7 @@ public sealed class Plugin : IDalamudPlugin
             log: log);
 
         var input = new InputBridge(this.Config);
-        this.window = new EmulatorWindow(this, this.Config, this.emulator, input, textures, pluginInterface.UiBuilder);
+        this.window = new EmulatorWindow(this, this.Config, this.emulator, input, textures, pluginInterface.UiBuilder, new WorldTv(this.Config, objects, gameGui));
         this.miniWindow = new MiniIconWindow(this, this.window, this.emulator, textures);
 
         this.commands.AddHandler(Command, new CommandInfo(this.OnCommand)

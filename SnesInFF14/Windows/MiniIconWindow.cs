@@ -95,7 +95,8 @@ public sealed class MiniIconWindow : IDisposable
             Math.Clamp(vpPos.Y + vpSize.Y - box.Y - (cfg.MiniBottom * scale), vpPos.Y, Math.Max(vpPos.Y, vpPos.Y + vpSize.Y - box.Y)));
         var max = min + box;
 
-        var hovered = ImGui.IsMouseHoveringRect(min, max);
+        var mp = ImGui.GetIO().MousePos;
+        var hovered = mp.X >= min.X && mp.X < max.X && mp.Y >= min.Y && mp.Y < max.Y;
         if (hovered || this.pressing)
         {
             ImGui.SetNextFrameWantCaptureMouse(true);
