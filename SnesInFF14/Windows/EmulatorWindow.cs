@@ -12,13 +12,13 @@ using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using SnesInFF14.Emulation;
 
 namespace SnesInFF14.Windows;
 
-public sealed class EmulatorWindow : Window, IDisposable
+/// <summary>A TV é um HUD: tudo é desenhado direto sobre o jogo (foreground draw list), sem janela do Dalamud/ImGui.</summary>
+public sealed class EmulatorWindow : IDisposable
 {
     private readonly Plugin plugin;
     private readonly Configuration config;
@@ -46,22 +46,18 @@ public sealed class EmulatorWindow : Window, IDisposable
     private int romScroll;
 
     private bool pausedByMinimize;
-    private bool stylePushed;
     private bool volumeDirty;
     private string? toast;
     private DateTime toastUntil = DateTime.MinValue;
     private string? lastMessageSeen;
 
     private bool capturing;
-    private Vector2? pendingPos;
-    private Vector2? pendingSize;
     private int settingsScroll;
     private bool settingsDirty;
     private string coreStatus = string.Empty;
     private bool downloading;
 
     public EmulatorWindow(Plugin plugin, Configuration config, Emulator emulator, InputBridge input, ITextureProvider textures, IUiBuilder uiBuilder)
-        : base("SNES###SnesInFF14Main", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoNav)
     {
         this.plugin = plugin;
         this.config = config;
@@ -70,18 +66,45 @@ public sealed class EmulatorWindow : Window, IDisposable
         this.textures = textures;
         this.uiBuilder = uiBuilder;
 
-        // Esc é do emulador (minimiza); o Dalamud não deve fechar a janela com ele.
-        this.RespectCloseHotkey = false;
-
-        this.Size = new Vector2(940, 750);
-        this.SizeCondition = ImGuiCond.FirstUseEver;
         if (config.TvPlaced)
         {
-            this.pendingPos = new Vector2(config.TvX, config.TvY);
-            this.pendingSize = new Vector2(config.TvW, config.TvH);
+            this.tvPos = new Vector2(config.TvX, config.TvY);
+            this.tvSize = new Vector2(config.TvW, config.TvH);
+            this.placed = true;
         }
-        this.SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(340, 300) };
     }
+
+    private Vector2 tvPos;
+    private Vector2 tvSize = new(940f, 750f);
+    private bool placed;
+    private bool isOpen;
+    private bool dragging;
+    private bool resizing;
+    private bool volDrag;
+
+    public bool IsOpen
+    {
+        get => this.isOpen;
+        set
+        {
+            if (this.isOpen == value)
+            {
+                return;
+            }
+
+            this.isOpen = value;
+            if (value)
+            {
+                this.OnOpen();
+            }
+            else
+            {
+                this.OnClose();
+            }
+        }
+    }
+
+    public void Toggle() => this.IsOpen = !this.IsOpen;
 
     // HUD de opções: painel desenhado direto sobre o jogo (não é uma janela), ao lado da TV.
     private bool optionsOpen;
@@ -99,9 +122,9 @@ public sealed class EmulatorWindow : Window, IDisposable
     private bool MouseOverHud() => this.optionsOpen && ImGui.IsMouseHoveringRect(this.hudMin, this.hudMax);
 
     /// <summary>Posição e tamanho da TV no último frame desenhado.</summary>
-    public Vector2 LastPos { get; private set; }
+    public Vector2 LastPos => this.tvPos;
 
-    public Vector2 LastSize { get; private set; }
+    public Vector2 LastSize => this.tvSize;
 
     public bool Capturing
     {
@@ -117,24 +140,37 @@ public sealed class EmulatorWindow : Window, IDisposable
         }
     }
 
-    /// <summary>Pede para a TV ir para outra posição e/ou ter outro tamanho (aplicado no próximo frame).</summary>
+    /// <summary>Move e/ou redimensiona a TV (usado pelas opções).</summary>
     public void SetPlacement(Vector2? pos, Vector2? size)
     {
         if (pos != null)
         {
-            this.pendingPos = pos;
+            this.tvPos = pos.Value;
         }
 
         if (size != null)
         {
-            this.pendingSize = size;
+            this.tvSize = size.Value;
         }
+
+        this.ClampPlacement();
+    }
+
+    private void ClampPlacement()
+    {
+        var vp = ImGuiHelpers.MainViewport;
+        var vpPos = vp.Pos;
+        var vpSize = vp.Size;
+        this.tvSize = new Vector2(Math.Clamp(this.tvSize.X, 340f, Math.Max(340f, vpSize.X)), Math.Clamp(this.tvSize.Y, 300f, Math.Max(300f, vpSize.Y)));
+        this.tvPos = new Vector2(
+            Math.Clamp(this.tvPos.X, vpPos.X, Math.Max(vpPos.X, vpPos.X + vpSize.X - this.tvSize.X)),
+            Math.Clamp(this.tvPos.Y, vpPos.Y, Math.Max(vpPos.Y, vpPos.Y + vpSize.Y - this.tvSize.Y)));
     }
 
     /// <summary>Guarda no arquivo de configuração a posição e o tamanho atuais.</summary>
     public void CommitPlacement()
     {
-        if (this.LastSize.X < 50f)
+        if (!this.placed)
         {
             return;
         }
@@ -158,53 +194,7 @@ public sealed class EmulatorWindow : Window, IDisposable
         this.Toast("Tela: " + this.ScreenModeName);
     }
 
-    public override void PreDraw()
-    {
-        // Sem moldura do ImGui: a TV é desenhada à mão e a janela fica sem margem interna.
-        this.Flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoNav |
-                     ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        this.stylePushed = true;
-
-        // Posição/tamanho pedidos pelo HUD de opções (ou restaurados da configuração).
-        var vp = ImGuiHelpers.MainViewport;
-        if (this.pendingPos is { } pp)
-        {
-            this.Position = new Vector2(
-                Math.Clamp(pp.X, vp.Pos.X - 200f, vp.Pos.X + Math.Max(0f, vp.Size.X - 120f)),
-                Math.Clamp(pp.Y, vp.Pos.Y, vp.Pos.Y + Math.Max(0f, vp.Size.Y - 60f)));
-            this.PositionCondition = ImGuiCond.Always;
-        }
-        else
-        {
-            this.Position = null;
-        }
-
-        if (this.pendingSize is { } ps)
-        {
-            this.Size = new Vector2(Math.Clamp(ps.X, 340f, 4000f), Math.Clamp(ps.Y, 300f, 4000f));
-            this.SizeCondition = ImGuiCond.Always;
-        }
-        else
-        {
-            this.Size = new Vector2(940, 750);
-            this.SizeCondition = ImGuiCond.FirstUseEver;
-        }
-    }
-
-    public override void PostDraw()
-    {
-        this.pendingPos = null;
-        this.pendingSize = null;
-
-        if (this.stylePushed)
-        {
-            ImGui.PopStyleVar();
-            this.stylePushed = false;
-        }
-    }
-
-    public override void OnOpen()
+    private void OnOpen()
     {
         if (this.pausedByMinimize)
         {
@@ -213,7 +203,7 @@ public sealed class EmulatorWindow : Window, IDisposable
         }
     }
 
-    public override void OnClose()
+    private void OnClose()
     {
         // Fechar = minimizar: o jogo fica pausado e mudo; o ícone flutuante leva de volta.
         this.Capturing = false;
@@ -247,49 +237,70 @@ public sealed class EmulatorWindow : Window, IDisposable
         }
     }
 
-    public override void Draw()
+    public void Draw()
     {
         this.dialogs.Draw();
-
-        var focused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
-
-        if (this.capturing)
+        if (!this.isOpen)
         {
-            // Só um clique do mouse fora da janela devolve o teclado ao jogo por foco.
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows))
-            {
-                this.Capturing = false;
-            }
-            else if (!focused)
-            {
-                ImGui.SetWindowFocus();
-                focused = true;
-            }
+            this.dragging = false;
+            this.resizing = false;
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        if (!this.placed)
+        {
+            // Primeira vez: centralizada, num tamanho que cabe na tela.
+            var vp = ImGuiHelpers.MainViewport;
+            var vpSize = vp.Size;
+            this.tvSize = new Vector2(Math.Min(940f, vpSize.X * 0.7f), Math.Min(750f, vpSize.Y * 0.75f));
+            this.tvPos = vp.Pos + ((vpSize - this.tvSize) * 0.5f);
+            this.placed = true;
+        }
+
+        this.ClampPlacement();
+
+        var io = ImGui.GetIO();
+        var pos = this.tvPos;
+        var size = this.tvSize;
+        var overHud = this.MouseOverHud();
+        var overTv = ImGui.IsMouseHoveringRect(pos, pos + size) && !overHud;
+        var busy = this.dragging || this.resizing || this.volDrag;
+
+        // Mouse sobre a TV ou sobre o HUD: o clique não vai para o jogo.
+        if (overTv || overHud || busy)
+        {
+            ImGui.SetNextFrameWantCaptureMouse(true);
+        }
+
+        // Um clique fora da TV devolve o teclado ao jogo.
+        if (this.capturing && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !overTv && !overHud)
+        {
+            this.Capturing = false;
         }
 
         this.emulator.Audio.Volume = this.config.Volume;
-        this.emulator.Audio.Muted = this.config.MuteWhenUnfocused && !focused;
+        this.emulator.Audio.Muted = this.config.MuteWhenUnfocused && !(this.capturing || overTv || overHud || busy);
 
         var mask = this.input.Poll(this.capturing && this.emulator.IsRunning, out var exit);
         if (exit)
         {
             this.Minimize();
+            this.emulator.SetInput(0);
+            return;
         }
 
         this.emulator.SetInput(mask);
 
-        var scale = ImGuiHelpers.GlobalScale;
-        var draw = ImGui.GetWindowDrawList();
-        var winPos = ImGui.GetWindowPos();
-        var winSize = ImGui.GetWindowSize();
-        this.LastPos = winPos;
-        this.LastSize = winSize;
+        var draw = ImGui.GetForegroundDrawList();
+        this.HandleDragResize(draw, scale, overHud);
 
-        this.DrawTvBody(draw, winPos, winSize, Math.Clamp(this.config.WindowOpacity, 0.2f, 1f), scale);
-        this.DrawDragHandle(draw, winPos, winSize, scale);
-
-        this.DrawScreen(winPos, winSize, scale);
-        this.DrawOptionsHud(winPos, winSize, scale);
+        pos = this.tvPos;
+        size = this.tvSize;
+        this.DrawTvBody(draw, pos, size, Math.Clamp(this.config.WindowOpacity, 0.2f, 1f), scale);
+        this.DrawScreen(pos, size, scale);
+        this.DrawGrip(draw, pos, size, scale);
+        this.DrawOptionsHud(pos, size, scale);
     }
 
     private const float TopMargin = 28f;
@@ -376,20 +387,63 @@ public sealed class EmulatorWindow : Window, IDisposable
         }
     }
 
-    /// <summary>Faixa superior da moldura: arrastar daqui move a janela (não há barra de título).</summary>
-    private void DrawDragHandle(ImDrawListPtr draw, Vector2 pos, Vector2 size, float scale)
+    private const float GripSize = 18f;
+
+    /// <summary>Arrastar a faixa de cima move a TV; arrastar o canto de baixo à direita muda o tamanho.</summary>
+    private void HandleDragResize(ImDrawListPtr draw, float scale, bool overHud)
     {
-        var h = (TopMargin - 4f) * scale;
-        ImGui.SetCursorScreenPos(pos);
-        ImGui.InvisibleButton("##drag", new Vector2(size.X, h));
-        if (ImGui.IsItemActive())
+        var pos = this.tvPos;
+        var size = this.tvSize;
+        var io = ImGui.GetIO();
+        var clicked = ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !overHud;
+        var down = ImGui.IsMouseDown(ImGuiMouseButton.Left);
+
+        var handleMax = pos + new Vector2(size.X, (TopMargin - 4f) * scale);
+        var grip = GripSize * scale;
+        var gripMin = pos + size - new Vector2(grip, grip);
+
+        if (clicked && ImGui.IsMouseHoveringRect(gripMin, pos + size))
         {
-            ImGui.SetWindowPos(ImGui.GetWindowPos() + ImGui.GetIO().MouseDelta);
+            this.resizing = true;
+        }
+        else if (clicked && ImGui.IsMouseHoveringRect(pos, handleMax))
+        {
+            this.dragging = true;
         }
 
-        if (ImGui.IsItemHovered())
+        if (this.dragging || this.resizing)
         {
-            ImGui.SetTooltip("Arraste para mover");
+            if (down)
+            {
+                if (this.dragging)
+                {
+                    this.tvPos += io.MouseDelta;
+                }
+                else
+                {
+                    this.tvSize += io.MouseDelta;
+                }
+
+                this.ClampPlacement();
+            }
+            else
+            {
+                this.dragging = false;
+                this.resizing = false;
+                this.CommitPlacement();
+                this.plugin.SaveConfig();
+            }
+        }
+    }
+
+    private void DrawGrip(ImDrawListPtr draw, Vector2 pos, Vector2 size, float scale)
+    {
+        var end = pos + size - new Vector2(8f, 8f) * scale;
+        var c = Col(0.62f, 0.55f, 0.42f, 0.9f);
+        for (var i = 1; i <= 3; i++)
+        {
+            var d = i * 4f * scale;
+            draw.AddLine(new Vector2(end.X - d, end.Y), new Vector2(end.X, end.Y - d), c, 1.2f * scale);
         }
     }
 
@@ -415,7 +469,7 @@ public sealed class EmulatorWindow : Window, IDisposable
             this.pausedByMenu = false;
         }
 
-        var draw = ImGui.GetWindowDrawList();
+        var draw = ImGui.GetForegroundDrawList();
         var margin = SideMargin * scale;
         var wellMin = winPos + new Vector2(margin, TopMargin * scale);
         var wellMax = winPos + winSize - new Vector2(margin, margin + (StripHeight * scale));
@@ -455,21 +509,17 @@ public sealed class EmulatorWindow : Window, IDisposable
         }
 
         var pos = wellMin + ((wellSize - size) * 0.5f);
-        ImGui.SetCursorScreenPos(pos);
         var mode = this.config.ScreenMode;
         if (playing && mode != 4)
         {
             // Girar tela: inverte as coordenadas da textura (espelhar / virar / 180°).
             var uv0 = mode switch { 1 => new Vector2(1f, 0f), 2 => new Vector2(0f, 1f), 3 => new Vector2(1f, 1f), _ => Vector2.Zero };
             var uv1 = mode switch { 1 => new Vector2(0f, 1f), 2 => new Vector2(1f, 0f), 3 => new Vector2(0f, 0f), _ => Vector2.One };
-            ImGui.Image(this.texture!.Handle, size, uv0, uv1);
-        }
-        else
-        {
-            ImGui.InvisibleButton("##screen", size);
+            draw.AddImage(this.texture!.Handle, pos, pos + size, uv0, uv1, 0xFFFFFFFF);
         }
 
-        if (playing && ImGui.IsItemClicked(ImGuiMouseButton.Left) && !this.menuOpen && !this.capturing)
+        var screenClicked = ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !this.MouseOverHud() && ImGui.IsMouseHoveringRect(pos, pos + size) && !this.dragging && !this.resizing;
+        if (playing && screenClicked && !this.menuOpen && !this.capturing)
         {
             this.menuOpen = true;
             this.romPage = false;
@@ -532,24 +582,36 @@ public sealed class EmulatorWindow : Window, IDisposable
         var bx = wellMin.X + (62f * scale);
         var sq = 13f * scale;
         var gap = 9f * scale;
-        var rightEdge = wellMax.X - (3f * (sq + gap)) + gap;
+        var rightEdge = wellMax.X - (4f * (sq + gap)) + gap;
         var bw = Math.Clamp(rightEdge - bx - (16f * scale), 36f * scale, 170f * scale);
 
-        ImGui.SetCursorScreenPos(new Vector2(bx, cy - (9f * scale)));
-        ImGui.InvisibleButton("##vol", new Vector2(bw, 18f * scale));
-        if (ImGui.IsItemActive())
+        var volMin = new Vector2(bx, cy - (9f * scale));
+        var volMax = new Vector2(bx + bw, cy + (9f * scale));
+        var volOver = !this.MouseOverHud() && ImGui.IsMouseHoveringRect(volMin, volMax);
+        if (!this.volDrag && volOver && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
         {
-            var v = Math.Clamp((ImGui.GetIO().MousePos.X - bx) / bw, 0f, 1f);
-            this.config.Volume = v;
-            this.volumeDirty = true;
-        }
-        else if (this.volumeDirty && ImGui.IsItemDeactivated())
-        {
-            this.volumeDirty = false;
-            this.plugin.SaveConfig();
+            this.volDrag = true;
         }
 
-        if (ImGui.IsItemHovered())
+        if (this.volDrag)
+        {
+            if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+            {
+                this.config.Volume = Math.Clamp((ImGui.GetIO().MousePos.X - bx) / bw, 0f, 1f);
+                this.volumeDirty = true;
+            }
+            else
+            {
+                this.volDrag = false;
+                if (this.volumeDirty)
+                {
+                    this.volumeDirty = false;
+                    this.plugin.SaveConfig();
+                }
+            }
+        }
+
+        if (volOver)
         {
             ImGui.SetTooltip("Volume");
         }
@@ -586,9 +648,7 @@ public sealed class EmulatorWindow : Window, IDisposable
             var x = wellMax.X - ((buttons.Length - i) * (sq + gap)) + gap;
             var min = new Vector2(x, cy - (sq * 0.5f));
             var max = min + new Vector2(sq, sq);
-            ImGui.SetCursorScreenPos(min);
-            ImGui.InvisibleButton("##tvbtn" + i, new Vector2(sq, sq));
-            var hovered = ImGui.IsItemHovered();
+            var hovered = !this.MouseOverHud() && !this.dragging && !this.resizing && ImGui.IsMouseHoveringRect(min, max);
             var c = buttons[i].Color;
             draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(c.X, c.Y, c.Z, hovered ? 1f : 0.78f)), 3f * scale);
             draw.AddRect(min, max, Col(0f, 0f, 0f, 0.5f), 3f * scale, ImDrawFlags.None, 1f);
@@ -597,7 +657,7 @@ public sealed class EmulatorWindow : Window, IDisposable
                 ImGui.SetTooltip(buttons[i].Tip);
             }
 
-            if (ImGui.IsItemClicked(ImGuiMouseButton.Left))
+            if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
             {
                 buttons[i].Action();
             }

@@ -5,19 +5,18 @@ using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using SnesInFF14.Emulation;
 
 namespace SnesInFF14.Windows;
 
 /// <summary>
-/// Ícone de controle no canto inferior direito, mostrado enquanto o emulador está minimizado (Esc).
-/// Pulsa de leve e dá uma pequena "vibrada" a cada poucos segundos. Clicar nele volta ao jogo.
+/// Ícone de controle mostrado enquanto o emulador está minimizado (Esc). É um HUD (sem janela): flutua devagar.
+/// Clique volta ao jogo; arrastar muda o ícone de lugar.
 /// </summary>
-public sealed class MiniIconWindow : Window, IDisposable
+public sealed class MiniIconWindow : IDisposable
 {
-    private const float IconWidth = 64f;     // largura em pixels (sem escala da interface)
+    private const float IconWidth = 64f;      // largura em pixels (sem escala da interface)
     private const float Aspect = 256f / 134f; // largura / altura do gamepad.png
 
     private readonly Plugin plugin;
@@ -25,25 +24,15 @@ public sealed class MiniIconWindow : Window, IDisposable
     private readonly Emulator emulator;
     private IDalamudTextureWrap? icon;
     private bool disposed;
+    private bool pressing;
     private bool dragging;
     private float dragDistance;
 
     public MiniIconWindow(Plugin plugin, EmulatorWindow main, Emulator emulator, ITextureProvider textures)
-        : base(
-            "##SnesInFF14Mini",
-            ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove |
-            ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoBackground |
-            ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav |
-            ImGuiWindowFlags.AlwaysAutoResize)
     {
         this.plugin = plugin;
         this.main = main;
         this.emulator = emulator;
-
-        this.IsOpen = true;
-        this.RespectCloseHotkey = false;
-        this.ShowCloseButton = false;
-
         this.LoadIcon(textures);
     }
 
@@ -82,96 +71,91 @@ public sealed class MiniIconWindow : Window, IDisposable
         }
     }
 
-    // Só aparece com um jogo carregado e a janela principal fechada/minimizada.
-    public override bool DrawConditions() => this.emulator.IsRunning && !this.main.IsOpen;
-
-    private static Vector2 BoxSize(float scale)
+    public void Draw()
     {
-        var pad = 16f * scale;
-        var w = IconWidth * scale;
-        return new Vector2(w + (pad * 2), (w / Aspect) + (pad * 2));
-    }
+        // Só aparece com um jogo carregado e a TV minimizada.
+        if (!this.emulator.IsRunning || this.main.IsOpen)
+        {
+            this.pressing = false;
+            this.dragging = false;
+            return;
+        }
 
-    public override void PreDraw()
-    {
         var scale = ImGuiHelpers.GlobalScale;
         var vp = ImGuiHelpers.MainViewport;
-        var box = BoxSize(scale);
-
-        // Posição escolhida pelo usuário (arrastando o ícone); padrão: canto inferior direito.
+        var vpPos = vp.Pos;
+        var vpSize = vp.Size;
         var cfg = this.plugin.Config;
-        var x = vp.Pos.X + vp.Size.X - box.X - (cfg.MiniRight * scale);
-        var y = vp.Pos.Y + vp.Size.Y - box.Y - (cfg.MiniBottom * scale);
-        x = Math.Clamp(x, vp.Pos.X, Math.Max(vp.Pos.X, vp.Pos.X + vp.Size.X - box.X));
-        y = Math.Clamp(y, vp.Pos.Y, Math.Max(vp.Pos.Y, vp.Pos.Y + vp.Size.Y - box.Y));
-        this.Position = new Vector2(x, y);
-        this.PositionCondition = ImGuiCond.Always;
-    }
 
-    public override void Draw()
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var t = (float)ImGui.GetTime();
-        var box = BoxSize(scale);
+        var pad = 16f * scale;
+        var w = IconWidth * scale;
+        var box = new Vector2(w + (pad * 2), (w / Aspect) + (pad * 2));
+        var min = new Vector2(
+            Math.Clamp(vpPos.X + vpSize.X - box.X - (cfg.MiniRight * scale), vpPos.X, Math.Max(vpPos.X, vpPos.X + vpSize.X - box.X)),
+            Math.Clamp(vpPos.Y + vpSize.Y - box.Y - (cfg.MiniBottom * scale), vpPos.Y, Math.Max(vpPos.Y, vpPos.Y + vpSize.Y - box.Y)));
+        var max = min + box;
 
-        ImGui.SetCursorPos(Vector2.Zero);
-        ImGui.InvisibleButton("##miniicon", box);
-        var hovered = ImGui.IsItemHovered();
+        var hovered = ImGui.IsMouseHoveringRect(min, max);
+        if (hovered || this.pressing)
+        {
+            ImGui.SetNextFrameWantCaptureMouse(true);
+        }
 
         // Arrastar (movimento > 5 px) muda a posição; um clique simples abre o emulador.
-        var clicked = false;
-        if (ImGui.IsItemActivated())
+        if (hovered && !this.pressing && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
         {
+            this.pressing = true;
             this.dragging = false;
             this.dragDistance = 0f;
         }
 
-        if (ImGui.IsItemActive())
+        if (this.pressing)
         {
-            var delta = ImGui.GetIO().MouseDelta;
-            this.dragDistance += delta.Length();
-            if (this.dragDistance > 5f * scale)
+            if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
             {
-                this.dragging = true;
-            }
+                var delta = ImGui.GetIO().MouseDelta;
+                this.dragDistance += delta.Length();
+                if (this.dragDistance > 5f * scale)
+                {
+                    this.dragging = true;
+                }
 
-            if (this.dragging)
+                if (this.dragging)
+                {
+                    cfg.MiniRight = Math.Max(0f, cfg.MiniRight - (delta.X / scale));
+                    cfg.MiniBottom = Math.Max(0f, cfg.MiniBottom - (delta.Y / scale));
+                }
+            }
+            else
             {
-                var cfg = this.plugin.Config;
-                cfg.MiniRight = Math.Max(0f, cfg.MiniRight - (delta.X / scale));
-                cfg.MiniBottom = Math.Max(0f, cfg.MiniBottom - (delta.Y / scale));
+                this.pressing = false;
+                if (this.dragging)
+                {
+                    this.plugin.SaveConfig();
+                }
+                else if (hovered)
+                {
+                    this.dragging = false;
+                    this.main.Restore();
+                    return;
+                }
+
+                this.dragging = false;
             }
         }
-
-        if (ImGui.IsItemDeactivated())
-        {
-            if (this.dragging)
-            {
-                this.plugin.SaveConfig();
-            }
-            else if (ImGui.IsItemHovered())
-            {
-                clicked = true;
-            }
-
-            this.dragging = false;
-        }
-        var origin = ImGui.GetItemRectMin();
 
         // Movimento calmo: flutua devagar e "respira" de leve, sem brilho nem tremor.
+        var t = (float)ImGui.GetTime();
         var bob = MathF.Sin(t * MathF.Tau / 3.2f);
-        var sy = bob * 2.5f * scale;
         var grow = 1f + (0.025f * bob) + (hovered ? 0.08f : 0f);
         var size = new Vector2(IconWidth * scale, IconWidth * scale / Aspect) * grow;
-        var center = origin + (box * 0.5f) + new Vector2(0f, sy);
+        var center = ((min + max) * 0.5f) + new Vector2(0f, bob * 2.5f * scale);
 
-        var draw = ImGui.GetWindowDrawList();
-
+        var draw = ImGui.GetForegroundDrawList();
         var tex = this.icon;
         if (tex != null)
         {
-            ImGui.SetCursorScreenPos(center - (size * 0.5f));
-            ImGui.Image(tex.Handle, size);
+            draw.AddImage(tex.Handle, center - (size * 0.5f), center + (size * 0.5f), Vector2.Zero, Vector2.One, 0xFFFFFFFF);
         }
         else
         {
@@ -181,11 +165,6 @@ public sealed class MiniIconWindow : Window, IDisposable
         if (hovered && !this.dragging)
         {
             ImGui.SetTooltip("SNES pausado - clique para voltar ao jogo\narraste para mudar de lugar");
-        }
-
-        if (clicked)
-        {
-            this.main.Restore();
         }
     }
 

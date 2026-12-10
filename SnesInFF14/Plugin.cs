@@ -1,6 +1,5 @@
 using System.IO;
 using Dalamud.Game.Command;
-using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -15,7 +14,6 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly IDalamudPluginInterface pluginInterface;
     private readonly ICommandManager commands;
-    private readonly WindowSystem windows = new("SnesInFF14");
     private readonly Emulator emulator;
     private readonly EmulatorWindow window;
     private readonly MiniIconWindow miniWindow;
@@ -52,8 +50,6 @@ public sealed class Plugin : IDalamudPlugin
         var input = new InputBridge(this.Config);
         this.window = new EmulatorWindow(this, this.Config, this.emulator, input, textures, pluginInterface.UiBuilder);
         this.miniWindow = new MiniIconWindow(this, this.window, this.emulator, textures);
-        this.windows.AddWindow(this.window);
-        this.windows.AddWindow(this.miniWindow);
 
         this.commands.AddHandler(Command, new CommandInfo(this.OnCommand)
         {
@@ -61,7 +57,7 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         framework.Update += this.OnFrameworkUpdate;
-        pluginInterface.UiBuilder.Draw += this.windows.Draw;
+        pluginInterface.UiBuilder.Draw += this.DrawUi;
         pluginInterface.UiBuilder.OpenMainUi += this.Toggle;
         pluginInterface.UiBuilder.OpenConfigUi += this.ToggleOptions;
     }
@@ -81,6 +77,12 @@ public sealed class Plugin : IDalamudPlugin
         {
             this.keyState.ClearAll();
         }
+    }
+
+    private void DrawUi()
+    {
+        this.window.Draw();
+        this.miniWindow.Draw();
     }
 
     private void Toggle() => this.window.Toggle();
@@ -109,14 +111,13 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         this.framework.Update -= this.OnFrameworkUpdate;
-        this.pluginInterface.UiBuilder.Draw -= this.windows.Draw;
+        this.pluginInterface.UiBuilder.Draw -= this.DrawUi;
         this.pluginInterface.UiBuilder.OpenMainUi -= this.Toggle;
         this.pluginInterface.UiBuilder.OpenConfigUi -= this.ToggleOptions;
         this.commands.RemoveHandler(Command);
 
         this.window.CommitPlacement();
         this.SaveConfig();
-        this.windows.RemoveAllWindows();
         this.miniWindow.Dispose();
         this.window.Dispose();
         this.emulator.Dispose();
