@@ -73,7 +73,7 @@ public sealed class EmulatorWindow : IDisposable
     private Vector2 menuBoxMin;
     private Vector2 menuBoxMax;
 
-    private const float BarW = 430f;
+    private const float BarW = 540f;
     private const float BarH = 46f;
 
     public EmulatorWindow(Plugin plugin, Configuration config, Emulator emulator, InputBridge input, ITextureProvider textures, IUiBuilder uiBuilder, WorldTv world)
@@ -122,7 +122,6 @@ public sealed class EmulatorWindow : IDisposable
     {
         this.IsOpen = true;
         this.optionsOpen = true;
-        this.Capturing = false;
     }
 
     /// <summary>Teste de "mouse sobre o retângulo" feito à mão (o do ImGui recorta pela janela atual, que aqui não existe).</summary>
@@ -377,21 +376,44 @@ public sealed class EmulatorWindow : IDisposable
         var ledPos = new Vector2(pos.X + (38f * scale), cy);
         draw.AddCircleFilled(ledPos, 5f * scale, Col(0.05f, 0.05f, 0.05f));
         draw.AddCircleFilled(ledPos, 3.6f * scale, ledCol);
+        var ledOver = !this.MouseOverHud() && Over(ledPos - new Vector2(9f, 9f) * scale, ledPos + new Vector2(9f, 9f) * scale);
+        if (this.capturing)
+        {
+            draw.AddCircle(ledPos, 7.5f * scale, Col(0.3f, 1f, 0.45f, 0.9f), 0, 1.4f * scale);
+        }
+
+        if (ledOver)
+        {
+            ImGui.SetTooltip(this.capturing ? "Teclado dedicado ao SNES (clique para soltar)" : "Clique para dedicar o teclado ao SNES");
+            if (clicked && running)
+            {
+                this.Capturing = !this.capturing;
+                this.menuOpen = false;
+            }
+        }
 
         draw.AddText(new Vector2(pos.X + (54f * scale), cy - (ImGui.GetTextLineHeight() * 0.5f)), Col(0.75f, 0.72f, 0.65f), "VOL");
 
-        var buttons = new (string Tip, Vector4 Color, Action Action)[]
+        var buttons = new (string Label, string Tip, Vector4 Color, Action Action)[]
         {
-            ("Menu / trocar jogo", new Vector4(0.95f, 0.72f, 0.22f, 1f), this.ToggleMenu),
-            ("Opcoes", new Vector4(0.30f, 0.55f, 0.95f, 1f), this.OpenSettings),
-            ("Girar tela (TV para o outro lado)", new Vector4(0.30f, 0.80f, 0.70f, 1f), this.TurnTv),
-            ("Minimizar (Esc)", new Vector4(0.55f, 0.57f, 0.65f, 1f), this.Minimize),
+            ("MENU", "Menu / trocar jogo", new Vector4(0.95f, 0.72f, 0.22f, 1f), this.ToggleMenu),
+            ("OPCOES", "Opcoes: TV, volume, teclas", new Vector4(0.35f, 0.62f, 1f, 1f), this.OpenSettings),
+            ("GIRAR", "Girar tela (TV para o outro lado do personagem)", new Vector4(0.30f, 0.85f, 0.72f, 1f), this.TurnTv),
+            ("MINIMIZAR", "Minimizar (Esc)", new Vector4(0.70f, 0.72f, 0.80f, 1f), this.Minimize),
         };
 
-        var sq = 17f * scale;
-        var gap = 9f * scale;
+        var gap = 7f * scale;
+        var btnH = 22f * scale;
+        var widths = new float[buttons.Length];
+        var totalW = 0f;
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            widths[i] = ImGui.CalcTextSize(buttons[i].Label).X + (14f * scale);
+            totalW += widths[i] + gap;
+        }
+
         var bx = pos.X + (86f * scale);
-        var rightEdge = end.X - (12f * scale) - (buttons.Length * (sq + gap)) + gap;
+        var rightEdge = end.X - (12f * scale) - totalW + gap;
         var bw = Math.Clamp(rightEdge - bx - (12f * scale), 36f * scale, 190f * scale);
 
         // Volume (clique/arraste).
@@ -432,15 +454,18 @@ public sealed class EmulatorWindow : IDisposable
         draw.AddRectFilled(barA, new Vector2(bx + (bw * Math.Clamp(this.config.Volume, 0f, 1f)), barB.Y), Col(0.95f, 0.72f, 0.22f), 4f * scale);
         draw.AddRect(barA, barB, Col(0f, 0f, 0f, 0.6f), 4f * scale, ImDrawFlags.None, 1f);
 
+        var cursorX = end.X - (12f * scale) - totalW + gap;
         for (var i = 0; i < buttons.Length; i++)
         {
-            var x = end.X - (12f * scale) - ((buttons.Length - i) * (sq + gap)) + gap;
-            var min = new Vector2(x, cy - (sq * 0.5f));
-            var max = min + new Vector2(sq, sq);
+            var min = new Vector2(cursorX, cy - (btnH * 0.5f));
+            var max = min + new Vector2(widths[i], btnH);
+            cursorX += widths[i] + gap;
             var hovered = !this.MouseOverHud() && !this.barDragging && Over(min, max);
             var c = buttons[i].Color;
-            draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(c.X, c.Y, c.Z, hovered ? 1f : 0.78f)), 3f * scale);
-            draw.AddRect(min, max, Col(0f, 0f, 0f, 0.5f), 3f * scale, ImDrawFlags.None, 1f);
+            draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(c.X, c.Y, c.Z, hovered ? 1f : 0.82f)), 4f * scale);
+            draw.AddRect(min, max, Col(0f, 0f, 0f, 0.6f), 4f * scale, ImDrawFlags.None, 1f);
+            var ts = ImGui.CalcTextSize(buttons[i].Label);
+            draw.AddText(min + new Vector2((widths[i] - ts.X) * 0.5f, (btnH - ts.Y) * 0.5f), Col(0.04f, 0.04f, 0.05f), buttons[i].Label);
             if (hovered)
             {
                 ImGui.SetTooltip(buttons[i].Tip);
@@ -750,8 +775,7 @@ public sealed class EmulatorWindow : IDisposable
 
     private void OpenSettings()
     {
-        // Só o botão azul da TV abre/fecha as opções; o jogo continua onde está.
-        this.Capturing = false;
+        // As opções abrem ao lado, sem soltar o teclado: o jogo continua onde está.
         this.optionsOpen = !this.optionsOpen;
         this.menuOpenedFrame = ImGui.GetFrameCount();
     }
@@ -921,6 +945,12 @@ public sealed class EmulatorWindow : IDisposable
         rows.Add(new SettingRow(RowKind.Toggle, "SILENCIAR SEM FOCO", this.config.MuteWhenUnfocused ? "[X]" : "[ ]", () =>
         {
             this.config.MuteWhenUnfocused = !this.config.MuteWhenUnfocused;
+            this.plugin.SaveConfig();
+        }));
+        rows.Add(new SettingRow(RowKind.Toggle, "BLOQUEAR CONTROLE (AVISO DALAMUD)", this.config.BlockGamepad ? "[X]" : "[ ]", () =>
+        {
+            this.config.BlockGamepad = !this.config.BlockGamepad;
+            this.input.Release();
             this.plugin.SaveConfig();
         }));
         rows.Add(new SettingRow(RowKind.Toggle, "ESCALA INTEIRA", this.config.IntegerScale ? "[X]" : "[ ]", () =>

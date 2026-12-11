@@ -61,7 +61,7 @@ public sealed class InputBridge
         ImGui.SetNextFrameWantCaptureKeyboard(true);
 
         // Navegação por controle ligada no ImGui: o Dalamud deixa de repassar o controle ao jogo.
-        if (!this.padBlocked)
+        if (this.config.BlockGamepad && !this.padBlocked)
         {
             io.ConfigFlags |= ImGuiConfigFlags.NavEnableGamepad;
             this.padBlocked = true;

@@ -22,6 +22,9 @@ public class Configuration : IPluginConfiguration
 
     public bool IntegerScale { get; set; } = true;
 
+    /// <summary>Bloqueia o controle (gamepad) para o FFXIV enquanto captura. Faz o Dalamud mostrar o aviso "Gamepad Mode On".</summary>
+    public bool BlockGamepad { get; set; } = false;
+
     // TV dentro do jogo (distâncias em unidades do jogo, ~metros).
     public bool TvSide { get; set; } = false;     // true = TV do lado oposto do personagem ("girar tela")
     public bool TvMirror { get; set; } = false;
