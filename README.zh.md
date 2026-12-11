@@ -2,53 +2,118 @@
   <img src="assets/banner.webp" alt="SNES in FF14" width="880">
 </p>
 
-<p align="center">[Português](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [中文](README.zh.md) · [한국어](README.ko.md)</p>
+<p align="center"><a href="README.md">🇧🇷 Português</a> &nbsp;·&nbsp; <a href="README.en.md">🇺🇸 English</a> &nbsp;·&nbsp; <a href="README.ja.md">🇯🇵 日本語</a> &nbsp;·&nbsp; <a href="README.de.md">🇩🇪 Deutsch</a> &nbsp;·&nbsp; <a href="README.fr.md">🇫🇷 Français</a> &nbsp;·&nbsp; <a href="README.zh.md">🇨🇳 中文</a> &nbsp;·&nbsp; <a href="README.ko.md">🇰🇷 한국어</a></p>
 
-# SNES in FF14
+<h1 align="center">🎮 SNES in FF14</h1>
 
-一个 Dalamud 插件，在**游戏世界中角色面前的电视**上运行 SNES 模拟器（libretro + snes9x），帮助你在排队（副本匹配）或长时间制作时打发时间。所有内容都是绘制在游戏之上的 HUD，不使用窗口。
+<h3 align="center">40分钟的副本排队，一下就变短了。</h3>
 
-> **提示：**Dalamud 插件未获得 Square Enix 官方许可，使用风险自负。
-> 本项目**不包含 ROM 或 BIOS**，请仅使用你有权使用的 ROM。
+<p align="center">艾欧泽亚里的超级任天堂——<b>角色面前的巨大电视</b>。</p>
 
-## 安装
+<p align="center">
+  <img alt="Dalamud" src="https://img.shields.io/badge/Dalamud-plugin-8A2BE2?style=for-the-badge">
+  <img alt="FFXIV" src="https://img.shields.io/badge/FINAL%20FANTASY%20XIV-ready-1E90FF?style=for-the-badge">
+  <img alt="SNES" src="https://img.shields.io/badge/SNES-snes9x-FF4D6D?style=for-the-badge">
+  <img alt="Languages" src="https://img.shields.io/badge/languages-7-2EC4B6?style=for-the-badge">
+  <a href="https://github.com/yurammaruy/SNESFF14/releases"><img alt="Release" src="https://img.shields.io/github/v/release/yurammaruy/SNESFF14?style=for-the-badge&color=F5B700"></a>
+</p>
 
-1. 在游戏中：`/xlsettings` → **Experimental** 标签 → **Custom Plugin Repositories**。
-2. 添加以下网址并保存：
+---
+
+<p align="center">盯着“正在寻找队伍”的进度条却什么都做不了？现在你可以在等待时玩<b>《时空之轮》、《塞尔达》、《马里奥世界》、《FF6》</b>……无需 Alt+Tab，无需副屏，也不会错过匹配成功。</p>
+
+```text
+   ┌──────────────────────────────┐
+   │  ░░░░░░░░░░░░░░░░░░░░░░░░░░  │
+   │  ░░   S N E S   I N   ░░░░░  │      电视出现在游戏世界中，正对着你
+   │  ░░   F F 1 4  ★  ▶   ░░░░░  │
+   │  ░░░░░░░░░░░░░░░░░░░░░░░░░░  │
+   └──────────────┬───────────────┘
+        [ MENU ]  [ OPTIONS ]  [ ⟲ ]  [ _ ]
+                  🧍  ←  you
+```
+
+## ✨ 你会爱上它的理由
+
+| | |
+|---|---|
+| 📺 **世界里的真电视** | 不是小窗口，而是投影在角色面前的 3D 电视。可调距离、高度和大小，背面是黑色的。 |
+| 🔄 **“换边”按钮** | 画面出现在错误的一侧？点一下就移到角色的另一侧。 |
+| ⌨️ **键盘专供 SNES** | 游玩时按键不会移动角色。Esc 立即最小化、暂停并静音。 |
+| 🎮 **会呼吸的图标** | 最小化后角落会有个小手柄。点击即可从原处继续。 |
+| 💾 **随时存档** | 随处存档，下次排队接着玩。 |
+| 🌎 **7 种语言** | 葡萄牙语（默认）、English、日本語、Deutsch、Français、中文、한국어，游戏内即可切换。 |
+
+## 🚀 1 分钟安装
+
+1. 游戏内输入 `/xlsettings` → **Experimental** 标签 → **Custom Plugin Repositories**。
+2. 粘贴此网址，点击 **+**，再点击**软盘**图标：
 
    ```
    https://raw.githubusercontent.com/yurammaruy/SNESFF14/main/repo.json
    ```
 
-3. 打开 `/xlplugins` → **All Plugins**，搜索 **SNES in FF14** 并安装。
+3. 打开 `/xlplugins` → **All Plugins** → 搜索 **SNES in FF14** → 安装。然后输入 `/snes` 开玩。
 
-## 使用方法
+### 🧭 首次使用
 
-- `/snes` 打开/最小化模拟器；`/snes <ROM路径>` 直接打开 ROM；`/snes pause` 暂停/继续。
-- 首次使用：**设置 → 下载 libretro 核心**（仅在你点击时，从 buildbot.libretro.com 下载官方 `snes9x_libretro.dll`）。
-- 将 ROM 放入 ROM 文件夹（自动创建；菜单中的 **ROM文件夹** 可直接打开），然后在列表中选择游戏。
-- 电视出现在**游戏世界中角色的前方**。可在设置中调整距离、高度和大小。电视背面为黑色。点击**换边**可将电视移到角色的另一侧。
-- **按钮栏固定在屏幕底部**，就像电视下方的按键：LED（点击以专用/释放键盘）、音量、**菜单**、**设置**、**换边**、**最小化**。鼠标悬停在按钮上会显示说明。
-- **键盘：**捕获期间按键只发送给 SNES，不会移动角色。点击 HUD 之外的区域会把键盘还给游戏。
-- **Esc 最小化**：暂停并静音，在角落显示手柄图标；点击图标即可返回（可拖动）。
-- **语言：**默认为葡萄牙语。在 设置 → 语言 中可切换葡萄牙语、英语、日语、德语、法语、中文和韩语。
-- 存档进度和存档 RAM 按 ROM 保存在插件的配置文件夹中。
+1. 点击 **设置 → 下载 libretro 核心**（官方核心，仅在点击时下载）。
+2. 把 ROM 放进菜单打开的文件夹（**ROM文件夹**）。
+3. 在列表中选择游戏，开始！
 
-## 编译
+## 🕹️ 默认按键
 
-```
-dotnet build SnesInFF14/SnesInFF14.csproj -c Release
-```
+| SNES 按钮 | 按键 |
+|---|---|
+| ↑ ↓ ← → | `↑ ↓ ← →` |
+| A | `X` |
+| B | `Z` |
+| X | `S` |
+| Y | `A` |
+| L | `Q` |
+| R | `W` |
+| Start | `Enter` |
+| Select | `Right Shift` |
 
-## 发布版本
+### 🔘 按钮栏（固定在屏幕底部）
 
-```
-git tag v0.2.2.0
-git push origin v0.2.2.0
-```
+- **LED**：点击以专用/释放键盘
+- **VOL**：音量
+- **菜单**：换游戏、存读档、重置
+- **设置**：电视（距离/高度/大小）、按键、语言
+- **换边**：把电视移到角色另一侧
+- **最小化**：等同于 Esc
 
-工作流会编译、创建带有 `latest.zip` 的发布，并更新 `repo.json`。
+## ❓ 常见问题
 
-## 许可证
+<details>
+<summary><b>自带游戏吗？</b></summary>
 
-插件由你按所选许可证分发。snes9x 核心有自己的（非商业）许可证，需单独下载，此处不再分发。
+不带。插件**不包含 ROM 或 BIOS**，请仅使用你有权使用的 ROM。
+
+</details>
+
+<details>
+<summary><b>会被封号吗？</b></summary>
+
+Dalamud 插件未获 Square Enix 官方许可，风险自负，与任何插件一样。
+
+</details>
+
+<details>
+<summary><b>电视镜像了或在错误的一侧。</b></summary>
+
+在设置中使用 **换边**、**镜像图像** 或 **上下翻转图像**。
+
+</details>
+
+<details>
+<summary><b>能用手柄吗？</b></summary>
+
+目前 SNES 游戏仅支持键盘操作。
+
+</details>
+
+---
+
+<p align="center"><sub>由 [yurammaruy](https://github.com/yurammaruy) 用 💜 制作，献给讨厌排队的人。</sub></p>

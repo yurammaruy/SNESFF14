@@ -2,53 +2,118 @@
   <img src="assets/banner.webp" alt="SNES in FF14" width="880">
 </p>
 
-<p align="center">[Português](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [中文](README.zh.md) · [한국어](README.ko.md)</p>
+<p align="center"><a href="README.md">🇧🇷 Português</a> &nbsp;·&nbsp; <a href="README.en.md">🇺🇸 English</a> &nbsp;·&nbsp; <a href="README.ja.md">🇯🇵 日本語</a> &nbsp;·&nbsp; <a href="README.de.md">🇩🇪 Deutsch</a> &nbsp;·&nbsp; <a href="README.fr.md">🇫🇷 Français</a> &nbsp;·&nbsp; <a href="README.zh.md">🇨🇳 中文</a> &nbsp;·&nbsp; <a href="README.ko.md">🇰🇷 한국어</a></p>
 
-# SNES in FF14
+<h1 align="center">🎮 SNES in FF14</h1>
 
-Ein Dalamud-Plugin, das einen SNES-Emulator (libretro + snes9x) auf einem **Fernseher in der Spielwelt vor deiner Figur** ausfuehrt – zum Zeitvertreib beim Warten (Duty-Warteschlange, lange Handwerksaufgaben usw.). Alles ist ein HUD ueber dem Spiel, ohne Fenster.
+<h3 align="center">Deine 40-Minuten-Duty-Warteschlange wird gerade kurz.</h3>
 
-> **Hinweis:** Dalamud-Plugins sind von Square Enix nicht offiziell erlaubt. Nutzung auf eigene Gefahr.
-> Dieses Projekt **enthaelt keine ROMs oder BIOS-Dateien**. Verwende nur ROMs, zu deren Nutzung du berechtigt bist.
+<p align="center">Super Nintendo <b>mitten in Eorzea</b> – auf einem riesigen Fernseher direkt vor deiner Figur.</p>
 
-## Installation
+<p align="center">
+  <img alt="Dalamud" src="https://img.shields.io/badge/Dalamud-plugin-8A2BE2?style=for-the-badge">
+  <img alt="FFXIV" src="https://img.shields.io/badge/FINAL%20FANTASY%20XIV-ready-1E90FF?style=for-the-badge">
+  <img alt="SNES" src="https://img.shields.io/badge/SNES-snes9x-FF4D6D?style=for-the-badge">
+  <img alt="Languages" src="https://img.shields.io/badge/languages-7-2EC4B6?style=for-the-badge">
+  <a href="https://github.com/yurammaruy/SNESFF14/releases"><img alt="Release" src="https://img.shields.io/github/v/release/yurammaruy/SNESFF14?style=for-the-badge&color=F5B700"></a>
+</p>
 
-1. Im Spiel: `/xlsettings` → Reiter **Experimental** → **Custom Plugin Repositories**.
-2. Diese URL hinzufuegen und speichern:
+---
+
+<p align="center">Schon mal auf den Balken „Gruppe wird gesucht“ gestarrt und konntest nichts tun? Hier <b>spielst du Chrono Trigger, Zelda, Mario World, FF6</b> … waehrend das Spiel deine Gruppe sucht. Kein Alt-Tab, kein zweiter Bildschirm, kein verpasster Queue-Pop.</p>
+
+```text
+   ┌──────────────────────────────┐
+   │  ░░░░░░░░░░░░░░░░░░░░░░░░░░  │
+   │  ░░   S N E S   I N   ░░░░░  │      der Fernseher erscheint in der Spielwelt, dir zugewandt
+   │  ░░   F F 1 4  ★  ▶   ░░░░░  │
+   │  ░░░░░░░░░░░░░░░░░░░░░░░░░░  │
+   └──────────────┬───────────────┘
+        [ MENU ]  [ OPTIONS ]  [ ⟲ ]  [ _ ]
+                  🧍  ←  you
+```
+
+## ✨ Darum wirst du es lieben
+
+| | |
+|---|---|
+| 📺 **Echter Fernseher in der Welt** | Kein Fensterchen, sondern ein 3D-Fernseher vor deiner Figur. Abstand, Hoehe und Groesse einstellbar. Die Rueckseite ist schwarz. |
+| 🔄 **Knopf DREHEN** | Bildschirm auf der falschen Seite? Ein Klick, und er springt auf die andere Seite der Figur. |
+| ⌨️ **Tastatur nur fuers SNES** | Beim Spielen bewegen deine Tasten die Figur nicht. Esc minimiert, pausiert und schaltet stumm. |
+| 🎮 **Pulsierendes Symbol** | Minimiert? Ein kleines Gamepad wartet in der Ecke. Klick – und du bist genau dort, wo du warst. |
+| 💾 **Spielstaende speichern** | Speichere ueberall und mach in der naechsten Warteschlange weiter. |
+| 🌎 **7 Sprachen** | Portugiesisch (Standard), English, 日本語, Deutsch, Français, 中文 und 한국어 direkt im Spiel. |
+
+## 🚀 Installation in 1 Minute
+
+1. Im Spiel `/xlsettings` → Reiter **Experimental** → **Custom Plugin Repositories**.
+2. Diese URL einfuegen, auf **+** und dann auf die **Diskette** klicken:
 
    ```
    https://raw.githubusercontent.com/yurammaruy/SNESFF14/main/repo.json
    ```
 
-3. `/xlplugins` oeffnen → **All Plugins**, nach **SNES in FF14** suchen und installieren.
+3. `/xlplugins` oeffnen → **All Plugins** → **SNES in FF14** suchen → installieren. Dann `/snes` und los.
 
-## Benutzung
+### 🧭 Beim ersten Mal
 
-- `/snes` oeffnet/minimiert den Emulator. `/snes <ROM-Pfad>` oeffnet direkt eine ROM. `/snes pause` pausiert/setzt fort.
-- Beim ersten Mal: **OPTIONEN → libretro-Core laden** (laedt die offizielle `snes9x_libretro.dll` von buildbot.libretro.com, nur auf Klick).
-- Lege deine ROMs in den ROM-Ordner (wird automatisch angelegt; der Menuepunkt **ROM-ORDNER** oeffnet ihn) und waehle ein Spiel aus der Liste.
-- Der Fernseher erscheint **in der Spielwelt vor deiner Figur**. In den Optionen: Abstand, Hoehe und Groesse. Die Rueckseite ist schwarz. **DREHEN** setzt den Fernseher auf die andere Seite der Figur.
-- Die **Tastenleiste ist fest am unteren Bildschirmrand**, wie die Tasten eines Fernsehers: LED (Klick: Tastatur zuweisen/freigeben), Lautstaerke, **MENUE**, **OPTIONEN**, **DREHEN** und **MINIMIEREN**. Mit der Maus ueber einer Taste erscheint ihre Beschreibung.
-- **Tastatur:** Waehrend der Aufnahme gehen Tasten nur an das SNES und bewegen deine Figur nicht. Ein Klick ausserhalb des HUDs gibt die Tastatur an das Spiel zurueck.
-- **Esc minimiert**: pausiert, schaltet stumm und zeigt ein Gamepad-Symbol in der Ecke; Klick darauf kehrt zurueck (verschiebbar).
-- **Sprache:** Standard ist Portugiesisch. Unter OPTIONEN → SPRACHE wechselst du zwischen Portugiesisch, Englisch, Japanisch, Deutsch, Franzoesisch, Chinesisch und Koreanisch.
-- Spielstaende und Save-RAM liegen pro ROM im Konfigurationsordner des Plugins.
+1. **OPTIONEN → libretro-Core laden** klicken (offizieller Core, nur auf Klick).
+2. ROMs in den Ordner legen, den das Menue oeffnet (**ROM-ORDNER**).
+3. Spiel aus der Liste waehlen – fertig.
 
-## Kompilieren
+## 🕹️ Standard-Steuerung
 
-```
-dotnet build SnesInFF14/SnesInFF14.csproj -c Release
-```
+| SNES-Taste | Taste |
+|---|---|
+| ↑ ↓ ← → | `↑ ↓ ← →` |
+| A | `X` |
+| B | `Z` |
+| X | `S` |
+| Y | `A` |
+| L | `Q` |
+| R | `W` |
+| Start | `Enter` |
+| Select | `Right Shift` |
 
-## Version veroeffentlichen
+### 🔘 Die Tastenleiste (fest am unteren Bildschirmrand)
 
-```
-git tag v0.2.2.0
-git push origin v0.2.2.0
-```
+- **LED**: Klick, um die Tastatur zuzuweisen/freizugeben
+- **VOL**: Lautstaerke
+- **MENUE**: Spiel wechseln, Status speichern/laden, Neustart
+- **OPTIONEN**: TV (Abstand/Hoehe/Groesse), Tasten, Sprache
+- **DREHEN**: TV auf die andere Seite der Figur
+- **MINIMIEREN**: wie Esc
 
-Der Workflow kompiliert, erstellt das Release mit `latest.zip` und aktualisiert `repo.json`.
+## ❓ Kurze Fragen
 
-## Lizenz
+<details>
+<summary><b>Sind Spiele dabei?</b></summary>
 
-Das Plugin wird von dir unter einer Lizenz deiner Wahl verbreitet. Der snes9x-Core hat eine eigene (nicht kommerzielle) Lizenz und wird separat geladen, nicht hier weitergegeben.
+Nein. Das Plugin **enthaelt keine ROMs oder BIOS-Dateien**. Nutze nur ROMs, zu deren Nutzung du berechtigt bist.
+
+</details>
+
+<details>
+<summary><b>Kann ich gebannt werden?</b></summary>
+
+Dalamud-Plugins sind von Square Enix nicht offiziell erlaubt. Das Risiko traegst du, wie bei jedem Plugin.
+
+</details>
+
+<details>
+<summary><b>Der Fernseher ist gespiegelt oder auf der falschen Seite.</b></summary>
+
+In den OPTIONEN: **BILDSCHIRM DREHEN**, **BILD SPIEGELN** oder **BILD KOPFUEBER**.
+
+</details>
+
+<details>
+<summary><b>Geht es mit Gamepad?</b></summary>
+
+Das SNES-Spiel wird vorerst nur per Tastatur gesteuert.
+
+</details>
+
+---
+
+<p align="center"><sub>Mit 💜 gemacht von [yurammaruy](https://github.com/yurammaruy) fuer alle, die Warteschlangen hassen.</sub></p>

@@ -149,9 +149,7 @@ public sealed class WorldTv
             }
         }
 
-        // Brilho leve de vidro (faixa clara no alto) e escurecimento quando pausado.
-        var glossA = 0x14FFFFFFu;
-        draw.AddQuadFilled(sTl, sTr, Vector2.Lerp(sTr, sBr, 0.28f), Vector2.Lerp(sTl, sBl, 0.28f), glossA);
+        // Escurecimento quando pausado (sem brilho de vidro: a imagem fica uniforme).
         if (dim > 0.01f)
         {
             draw.AddQuadFilled(sTl, sTr, sBr, sBl, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, Math.Clamp(dim, 0f, 1f))));
