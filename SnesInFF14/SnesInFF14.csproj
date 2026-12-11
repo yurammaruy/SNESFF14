@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Ícone do plugin (256x256): entra no latest.zip em images/icon.png -->
+    <!-- Ícone do plugin (512x512): entra no latest.zip em images/icon.png -->
     <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" Link="images\icon.png" />
   </ItemGroup>
 

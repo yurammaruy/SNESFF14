@@ -9,7 +9,7 @@
     "Punchline": "Jogue SNES dentro do FFXIV enquanto espera.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/yurammaruy/SNESFF14",
-    "IconUrl": "https://raw.githubusercontent.com/yurammaruy/SNESFF14/main/images/icon.png",
+    "IconUrl": "https://raw.githubusercontent.com/yurammaruy/SNESFF14/refs/heads/main/images/icon.png",
     "Tags": [
       "snes",
       "emulator",

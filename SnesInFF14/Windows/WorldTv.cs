@@ -119,6 +119,9 @@ public sealed class WorldTv
                 }
             }
 
+            // Pausado: escurece a própria imagem (cor de vértice), sem camada nenhuma por cima.
+            var lum = (uint)Math.Clamp((int)MathF.Round((1f - Math.Clamp(dim, 0f, 0.9f)) * 255f), 0, 255);
+            var tint = 0xFF000000u | (lum << 16) | (lum << 8) | lum;
             var mirror = this.config.TvMirror;
             var flip = this.config.TvFlipV;
             for (var iy = 0; iy < GridY; iy++)
@@ -144,15 +147,9 @@ public sealed class WorldTv
                         (v0, v1) = (1f - v0, 1f - v1);
                     }
 
-                    draw.AddImageQuad(tex.Handle, a, b, c, d, new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1), 0xFFFFFFFF);
+                    draw.AddImageQuad(tex.Handle, a, b, c, d, new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1), tint);
                 }
             }
-        }
-
-        // Escurecimento quando pausado (sem brilho de vidro: a imagem fica uniforme).
-        if (dim > 0.01f)
-        {
-            draw.AddQuadFilled(sTl, sTr, sBr, sBl, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, Math.Clamp(dim, 0f, 1f))));
         }
     }
 }
