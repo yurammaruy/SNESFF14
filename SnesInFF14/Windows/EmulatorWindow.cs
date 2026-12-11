@@ -61,7 +61,7 @@ public sealed class EmulatorWindow : IDisposable
 
     // Tudo aqui é HUD (sem janela): barra de controles, menu e opções são painéis 2D; a TV é projetada no mundo.
     private bool isOpen;
-    private bool barDragging;
+    private string? tip;
     private bool volDrag;
     private Vector2 barPos;
     private bool barPlaced;
@@ -73,7 +73,7 @@ public sealed class EmulatorWindow : IDisposable
     private Vector2 menuBoxMin;
     private Vector2 menuBoxMax;
 
-    private const float BarW = 540f;
+    private const float BarW = 640f;
     private const float BarH = 46f;
 
     public EmulatorWindow(Plugin plugin, Configuration config, Emulator emulator, InputBridge input, ITextureProvider textures, IUiBuilder uiBuilder, WorldTv world)
@@ -168,7 +168,7 @@ public sealed class EmulatorWindow : IDisposable
     {
         this.config.TvSide = !this.config.TvSide;
         this.plugin.SaveConfig();
-        this.Toast(this.config.TvSide ? "TV: atras do personagem" : "TV: na frente do personagem");
+        this.Toast(this.config.TvSide ? "@tv.back" : "@tv.front");
     }
 
     private void OnOpen()
@@ -186,7 +186,6 @@ public sealed class EmulatorWindow : IDisposable
         this.Capturing = false;
         this.menuOpen = false;
         this.pausedByMenu = false;
-        this.barDragging = false;
         this.volDrag = false;
         if (this.emulator.IsRunning)
         {
@@ -212,7 +211,7 @@ public sealed class EmulatorWindow : IDisposable
         if (this.emulator.IsRunning)
         {
             this.Capturing = true;
-            this.Toast("Esc minimiza o jogo");
+            this.Toast("@toast.esc");
         }
     }
 
@@ -221,7 +220,6 @@ public sealed class EmulatorWindow : IDisposable
         this.dialogs.Draw();
         if (!this.isOpen)
         {
-            this.barDragging = false;
             this.volDrag = false;
             return;
         }
@@ -230,23 +228,19 @@ public sealed class EmulatorWindow : IDisposable
         var vp = ImGuiHelpers.MainViewport;
         var vpPos = vp.Pos;
         var vpSize = vp.Size;
-        var barSize = new Vector2(BarW * scale, BarH * scale);
+        var barSize = new Vector2(Math.Min(BarW * scale, vpSize.X - 20f), BarH * scale);
 
-        if (!this.barPlaced)
-        {
-            this.barPos = new Vector2(vpPos.X + ((vpSize.X - barSize.X) * 0.5f), vpPos.Y + (24f * scale));
-            this.barPlaced = true;
-        }
-
+        // Barra fixa na parte de baixo da tela, centralizada (como os botões inferiores de uma TV).
         this.barPos = new Vector2(
-            Math.Clamp(this.barPos.X, vpPos.X, Math.Max(vpPos.X, vpPos.X + vpSize.X - barSize.X)),
-            Math.Clamp(this.barPos.Y, vpPos.Y, Math.Max(vpPos.Y, vpPos.Y + vpSize.Y - barSize.Y)));
+            vpPos.X + ((vpSize.X - barSize.X) * 0.5f),
+            vpPos.Y + vpSize.Y - barSize.Y - (34f * scale));
         this.barMin = this.barPos;
         this.barMax = this.barPos + barSize;
+        this.tip = null;
 
         // Mouse sobre o HUD: o clique não passa para o jogo.
         var overUi = this.MouseOverUi();
-        if (overUi || this.barDragging || this.volDrag)
+        if (overUi || this.volDrag)
         {
             ImGui.SetNextFrameWantCaptureMouse(true);
         }
@@ -258,7 +252,7 @@ public sealed class EmulatorWindow : IDisposable
         }
 
         this.emulator.Audio.Volume = this.config.Volume;
-        this.emulator.Audio.Muted = this.config.MuteWhenUnfocused && !(this.capturing || overUi || this.barDragging || this.volDrag);
+        this.emulator.Audio.Muted = this.config.MuteWhenUnfocused && !(this.capturing || overUi || this.volDrag);
 
         var mask = this.input.Poll(this.capturing && this.emulator.IsRunning, out var exit);
         if (exit)
@@ -307,14 +301,15 @@ public sealed class EmulatorWindow : IDisposable
         {
             var mw = Math.Min(560f * scale, vpSize.X - 20f);
             var mx = Math.Clamp(this.barPos.X + ((barSize.X - mw) * 0.5f), vpPos.X + 6f, Math.Max(vpPos.X + 6f, vpPos.X + vpSize.X - mw - 6f));
-            var my = this.barPos.Y + barSize.Y + (8f * scale);
-            var mh = Math.Max(160f, vpPos.Y + vpSize.Y - my - (20f * scale));
-            this.DrawOsd(draw, new Vector2(mx, my), new Vector2(mw, Math.Min(mh, 560f * scale)), playing);
+            var bottom = this.barPos.Y - (34f * scale);
+            var mh = Math.Min(Math.Max(160f, bottom - vpPos.Y - (20f * scale)), 560f * scale);
+            this.DrawOsd(draw, new Vector2(mx, bottom - mh), new Vector2(mw, mh), playing);
         }
 
-        var toastY = menuVisible ? vpPos.Y + vpSize.Y - (150f * scale) : this.barPos.Y + barSize.Y + (2f * scale);
+        var toastY = this.barPos.Y - (118f * scale);
         this.DrawToast(draw, new Vector2(this.barPos.X, toastY), new Vector2(barSize.X, 48f * scale));
 
+        this.DrawTip(draw, scale);
         this.DrawOptionsHud(this.barPos, barSize, scale);
     }
 
@@ -334,46 +329,10 @@ public sealed class EmulatorWindow : IDisposable
         var cy = pos.Y + (size.Y * 0.5f);
         var clicked = ImGui.IsMouseClicked(ImGuiMouseButton.Left);
 
-        // Alça de arrastar (pontinhos à esquerda).
-        var gripMin = pos;
-        var gripMax = new Vector2(pos.X + (24f * scale), end.Y);
-        var gripOver = Over(gripMin, gripMax);
-        for (var i = 0; i < 3; i++)
-        {
-            for (var j = -1; j <= 1; j++)
-            {
-                draw.AddCircleFilled(new Vector2(pos.X + ((9f + (i * 5f)) * scale), cy + (j * 7f * scale)), 1.4f * scale, Col(0.62f, 0.55f, 0.40f, gripOver || this.barDragging ? 1f : 0.7f));
-            }
-        }
-
-        if (!this.barDragging && gripOver && clicked && !this.MouseOverHud())
-        {
-            this.barDragging = true;
-        }
-
-        if (this.barDragging)
-        {
-            if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
-            {
-                this.barPos += ImGui.GetIO().MouseDelta;
-            }
-            else
-            {
-                this.barDragging = false;
-                this.CommitPlacement();
-                this.plugin.SaveConfig();
-            }
-        }
-
-        if (gripOver && !this.barDragging)
-        {
-            ImGui.SetTooltip("Arraste para mover");
-        }
-
         // LED de estado.
         var running = this.emulator.IsRunning;
         var ledCol = !running ? Col(0.55f, 0.15f, 0.15f) : this.emulator.Paused ? Col(1f, 0.75f, 0.2f) : Col(0.3f, 1f, 0.45f);
-        var ledPos = new Vector2(pos.X + (38f * scale), cy);
+        var ledPos = new Vector2(pos.X + (22f * scale), cy);
         draw.AddCircleFilled(ledPos, 5f * scale, Col(0.05f, 0.05f, 0.05f));
         draw.AddCircleFilled(ledPos, 3.6f * scale, ledCol);
         var ledOver = !this.MouseOverHud() && Over(ledPos - new Vector2(9f, 9f) * scale, ledPos + new Vector2(9f, 9f) * scale);
@@ -384,7 +343,7 @@ public sealed class EmulatorWindow : IDisposable
 
         if (ledOver)
         {
-            ImGui.SetTooltip(this.capturing ? "Teclado dedicado ao SNES (clique para soltar)" : "Clique para dedicar o teclado ao SNES");
+            this.tip = Loc.T(this.capturing ? "tip.led_on" : "tip.led_off");
             if (clicked && running)
             {
                 this.Capturing = !this.capturing;
@@ -392,14 +351,14 @@ public sealed class EmulatorWindow : IDisposable
             }
         }
 
-        draw.AddText(new Vector2(pos.X + (54f * scale), cy - (ImGui.GetTextLineHeight() * 0.5f)), Col(0.75f, 0.72f, 0.65f), "VOL");
+        draw.AddText(new Vector2(pos.X + (40f * scale), cy - (ImGui.GetTextLineHeight() * 0.5f)), Col(0.75f, 0.72f, 0.65f), "VOL");
 
         var buttons = new (string Label, string Tip, Vector4 Color, Action Action)[]
         {
-            ("MENU", "Menu / trocar jogo", new Vector4(0.95f, 0.72f, 0.22f, 1f), this.ToggleMenu),
-            ("OPCOES", "Opcoes: TV, volume, teclas", new Vector4(0.35f, 0.62f, 1f, 1f), this.OpenSettings),
-            ("GIRAR", "Girar tela (TV para o outro lado do personagem)", new Vector4(0.30f, 0.85f, 0.72f, 1f), this.TurnTv),
-            ("MINIMIZAR", "Minimizar (Esc)", new Vector4(0.70f, 0.72f, 0.80f, 1f), this.Minimize),
+            (Loc.T("bar.menu"), Loc.T("tip.menu"), new Vector4(0.95f, 0.72f, 0.22f, 1f), this.ToggleMenu),
+            (Loc.T("bar.options"), Loc.T("tip.options"), new Vector4(0.35f, 0.62f, 1f, 1f), this.OpenSettings),
+            (Loc.T("bar.turn"), Loc.T("tip.turn"), new Vector4(0.30f, 0.85f, 0.72f, 1f), this.TurnTv),
+            (Loc.T("bar.minimize"), Loc.T("tip.minimize"), new Vector4(0.70f, 0.72f, 0.80f, 1f), this.Minimize),
         };
 
         var gap = 7f * scale;
@@ -412,7 +371,7 @@ public sealed class EmulatorWindow : IDisposable
             totalW += widths[i] + gap;
         }
 
-        var bx = pos.X + (86f * scale);
+        var bx = pos.X + (74f * scale);
         var rightEdge = end.X - (12f * scale) - totalW + gap;
         var bw = Math.Clamp(rightEdge - bx - (12f * scale), 36f * scale, 190f * scale);
 
@@ -445,7 +404,7 @@ public sealed class EmulatorWindow : IDisposable
 
         if (volOver)
         {
-            ImGui.SetTooltip("Volume");
+            this.tip = Loc.T("tip.volume");
         }
 
         var barA = new Vector2(bx, cy - (4f * scale));
@@ -460,7 +419,7 @@ public sealed class EmulatorWindow : IDisposable
             var min = new Vector2(cursorX, cy - (btnH * 0.5f));
             var max = min + new Vector2(widths[i], btnH);
             cursorX += widths[i] + gap;
-            var hovered = !this.MouseOverHud() && !this.barDragging && Over(min, max);
+            var hovered = !this.MouseOverHud() && Over(min, max);
             var c = buttons[i].Color;
             draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(c.X, c.Y, c.Z, hovered ? 1f : 0.82f)), 4f * scale);
             draw.AddRect(min, max, Col(0f, 0f, 0f, 0.6f), 4f * scale, ImDrawFlags.None, 1f);
@@ -468,13 +427,34 @@ public sealed class EmulatorWindow : IDisposable
             draw.AddText(min + new Vector2((widths[i] - ts.X) * 0.5f, (btnH - ts.Y) * 0.5f), Col(0.04f, 0.04f, 0.05f), buttons[i].Label);
             if (hovered)
             {
-                ImGui.SetTooltip(buttons[i].Tip);
+                this.tip = buttons[i].Tip;
                 if (clicked)
                 {
                     buttons[i].Action();
                 }
             }
         }
+    }
+
+    /// <summary>Dica do botão: aparece logo acima da barra, centralizada, sem ser cortada pela borda da tela.</summary>
+    private void DrawTip(ImDrawListPtr draw, float scale)
+    {
+        if (string.IsNullOrEmpty(this.tip))
+        {
+            return;
+        }
+
+        var ts = ImGui.CalcTextSize(this.tip);
+        var pad = 8f * scale;
+        var vp = ImGuiHelpers.MainViewport;
+        var w = ts.X + (pad * 2);
+        var x = Math.Clamp(this.barPos.X + ((this.barMax.X - this.barMin.X - w) * 0.5f), vp.Pos.X + 4f, Math.Max(vp.Pos.X + 4f, vp.Pos.X + vp.Size.X - w - 4f));
+        var y = this.barPos.Y - ts.Y - (pad * 2) - (6f * scale);
+        var min = new Vector2(x, y);
+        var max = new Vector2(x + w, y + ts.Y + (pad * 2));
+        draw.AddRectFilled(min, max, Col(0.04f, 0.04f, 0.05f, 0.95f), 6f * scale);
+        draw.AddRect(min, max, Col(0.80f, 0.62f, 0.22f, 1f), 6f * scale, ImDrawFlags.None, 1.3f * scale);
+        draw.AddText(min + new Vector2(pad, pad), Col(1f, 0.96f, 0.85f), this.tip);
     }
 
     private void ToggleMenu()
@@ -497,9 +477,26 @@ public sealed class EmulatorWindow : IDisposable
         }
     }
 
+    private static string LangName(string code) => code switch
+    {
+        "pt" => "PORTUGUES (BR)",
+        "en" => "ENGLISH",
+        "ja" => "日本語",
+        "de" => "DEUTSCH",
+        "fr" => "FRANCAIS",
+        "zh" => "中文",
+        "ko" => "한국어",
+        _ => code,
+    };
+
+    private IDisposable? PushMono() => !Loc.IsCjk && this.uiBuilder.MonoFontHandle.Available ? this.uiBuilder.MonoFontHandle.Push() : null;
+
+    /// <summary>Texto de OSD: latino vira MAIÚSCULO sem acento (fonte mono); japonês/chinês/coreano ficam como estão.</summary>
+    private static string Osd(string text) => Loc.IsCjk ? text : Ascii(text).ToUpperInvariant();
+
     public void Toast(string text)
     {
-        this.toast = Ascii(text).ToUpperInvariant();
+        this.toast = Osd(Loc.Resolve(text));
         this.toastUntil = DateTime.UtcNow.AddSeconds(3.2);
     }
 
@@ -532,11 +529,7 @@ public sealed class EmulatorWindow : IDisposable
             return;
         }
 
-        IDisposable? font = null;
-        if (this.uiBuilder.MonoFontHandle.Available)
-        {
-            font = this.uiBuilder.MonoFontHandle.Push();
-        }
+        IDisposable? font = this.PushMono();
 
         try
         {
@@ -555,11 +548,7 @@ public sealed class EmulatorWindow : IDisposable
     private void DrawOsd(ImDrawListPtr draw, Vector2 pos, Vector2 size, bool playing)
     {
         // Fonte monoespaçada do Dalamud: lembra o OSD de TVs antigas. Se não estiver pronta, usa a padrão.
-        IDisposable? font = null;
-        if (this.uiBuilder.MonoFontHandle.Available)
-        {
-            font = this.uiBuilder.MonoFontHandle.Push();
-        }
+        IDisposable? font = this.PushMono();
 
         try
         {
@@ -603,51 +592,51 @@ public sealed class EmulatorWindow : IDisposable
                 scrolling.Add(new OsdItem(Path.GetFileNameWithoutExtension(rom).ToUpperInvariant(), () => this.StartRom(path)));
             }
 
-            footer.Add(new OsdItem("ABRIR ARQUIVO...", this.OpenFileDialog));
-            footer.Add(new OsdItem("PASTA DE ROMS", this.OpenRomFolder));
+            footer.Add(new OsdItem(Loc.T("menu.open_file"), this.OpenFileDialog));
+            footer.Add(new OsdItem(Loc.T("menu.rom_folder"), this.OpenRomFolder));
             if (playing)
             {
-                footer.Add(new OsdItem("< VOLTAR", () => this.romPage = false));
+                footer.Add(new OsdItem(Loc.T("menu.back"), () => this.romPage = false));
             }
 
             var coreOk = !string.IsNullOrEmpty(this.config.CorePath) && File.Exists(this.config.CorePath);
             if (!coreOk)
             {
-                notes.Add(("BAIXE O CORE NO BOTAO AZUL DA TV", amber));
+                notes.Add((Loc.T("note.download_core"), amber));
             }
 
             if (this.emulator.Error != null)
             {
-                notes.Add(("ERRO: " + this.emulator.Error.ToUpperInvariant(), red));
+                notes.Add((Loc.T("note.error") + Osd(this.emulator.Error), red));
             }
 
             if (this.roms.Count == 0)
             {
-                notes.Add(("NENHUMA ROM NA PASTA.", greenDim));
-                notes.Add(("USE \"PASTA DE ROMS\" E COPIE", greenDim));
-                notes.Add(("SEUS ARQUIVOS .SFC / .SMC", greenDim));
+                notes.Add((Loc.T("note.no_roms1"), greenDim));
+                notes.Add((Loc.T("note.no_roms2"), greenDim));
+                notes.Add((Loc.T("note.no_roms3"), greenDim));
             }
         }
         else
         {
-            notes.Add(("ESC MINIMIZA O JOGO", greenDim));
-            scrolling.Add(new OsdItem("> CONTINUAR", () =>
+            notes.Add((Loc.T("note.esc"), greenDim));
+            scrolling.Add(new OsdItem(Loc.T("menu.continue"), () =>
             {
                 this.menuOpen = false;
                 this.Capturing = true;
-                this.Toast("Esc minimiza o jogo");
+                this.Toast("@toast.esc");
             }));
-            scrolling.Add(new OsdItem("TROCAR JOGO", () =>
+            scrolling.Add(new OsdItem(Loc.T("menu.swap"), () =>
             {
                 this.romPage = true;
                 this.romScroll = 0;
             }));
-            scrolling.Add(new OsdItem("SALVAR ESTADO", this.emulator.SaveState));
-            scrolling.Add(new OsdItem("CARREGAR ESTADO", this.emulator.LoadState));
-            scrolling.Add(new OsdItem("REINICIAR", this.emulator.Reset));
-            scrolling.Add(new OsdItem("GIRAR TELA", this.TurnTv));
-            scrolling.Add(new OsdItem("MINIMIZAR", this.Minimize));
-            scrolling.Add(new OsdItem("ENCERRAR JOGO", () =>
+            scrolling.Add(new OsdItem(Loc.T("menu.save"), this.emulator.SaveState));
+            scrolling.Add(new OsdItem(Loc.T("menu.load"), this.emulator.LoadState));
+            scrolling.Add(new OsdItem(Loc.T("menu.reset"), this.emulator.Reset));
+            scrolling.Add(new OsdItem(Loc.T("menu.turn"), this.TurnTv));
+            scrolling.Add(new OsdItem(Loc.T("menu.minimize"), this.Minimize));
+            scrolling.Add(new OsdItem(Loc.T("menu.quit"), () =>
             {
                 this.emulator.Stop();
                 this.menuOpen = false;
@@ -662,7 +651,7 @@ public sealed class EmulatorWindow : IDisposable
         var maxRows = Math.Max(1, (int)(avail / lineH));
         var visible = Math.Min(scrolling.Count, maxRows);
         var boxH = titleH + notesH + (visible * lineH) + footerH + (pad * 2);
-        var boxMin = pos + new Vector2((size.X - boxW) * 0.5f, 0f);
+        var boxMin = pos + new Vector2((size.X - boxW) * 0.5f, Math.Max(0f, size.Y - boxH));
         var boxMax = boxMin + new Vector2(boxW, boxH);
         this.menuBoxMin = boxMin;
         this.menuBoxMax = boxMax;
@@ -684,7 +673,7 @@ public sealed class EmulatorWindow : IDisposable
         var tw = ImGui.CalcTextSize(title).X;
         OsdText(draw, new Vector2(boxMin.X + ((boxW - tw) * 0.5f), y), title, green);
         y += lineH;
-        var sub = playing ? "-- MENU --" : "-- ESCOLHA UM JOGO --";
+        var sub = playing ? Loc.T("menu.title_menu") : Loc.T("menu.title_pick");
         var sw = ImGui.CalcTextSize(sub).X;
         OsdText(draw, new Vector2(boxMin.X + ((boxW - sw) * 0.5f), y), sub, greenDim);
         y += lineH * 1.2f;
@@ -782,7 +771,7 @@ public sealed class EmulatorWindow : IDisposable
 
     private void OpenFileDialog()
     {
-        this.dialogs.OpenFileDialog("Escolha uma ROM de SNES", "ROMs SNES{.sfc,.smc,.fig,.swc},Todos{.*}", (ok, path) =>
+        this.dialogs.OpenFileDialog(Loc.T("dialog.title"), Loc.T("dialog.roms") + "{.sfc,.smc,.fig,.swc}," + Loc.T("dialog.all") + "{.*}", (ok, path) =>
         {
             if (ok && path.Count > 0)
             {
@@ -844,21 +833,10 @@ public sealed class EmulatorWindow : IDisposable
         var vpPos = mainVp.Pos;
         var vpSize = mainVp.Size;
         var w = Math.Min(480f * scale, vpSize.X - 20f);
-        var h = Math.Min(Math.Max(winSize.Y, 420f * scale), vpSize.Y - 20f);
         var gap = 10f * scale;
-
-        var x = winPos.X + winSize.X + gap;
-        if (x + w > vpPos.X + vpSize.X)
-        {
-            x = winPos.X - w - gap;
-        }
-
-        if (x < vpPos.X)
-        {
-            x = vpPos.X + vpSize.X - w - 10f; // sem espaço dos lados: encosta na borda direita da tela
-        }
-
-        var y = Math.Clamp(winPos.Y, vpPos.Y + 10f, Math.Max(vpPos.Y + 10f, vpPos.Y + vpSize.Y - h - 10f));
+        var h = Math.Min(560f * scale, Math.Max(200f, winPos.Y - vpPos.Y - gap - (10f * scale)));
+        var x = Math.Clamp(winPos.X + winSize.X - w, vpPos.X + 10f, Math.Max(vpPos.X + 10f, vpPos.X + vpSize.X - w - 10f));
+        var y = winPos.Y - gap - h;
         this.hudMin = new Vector2(x, y);
         this.hudMax = this.hudMin + new Vector2(w, h);
 
@@ -872,11 +850,7 @@ public sealed class EmulatorWindow : IDisposable
         fg.AddRectFilled(this.hudMin, this.hudMax, Col(0.02f, 0.025f, 0.02f, 0.97f), 14f * scale);
         fg.AddRect(this.hudMin + new Vector2(1f, 1f), this.hudMax - new Vector2(1f, 1f), Col(0.80f, 0.62f, 0.22f, 1f), 14f * scale, ImDrawFlags.None, 1.8f * scale);
 
-        IDisposable? font = null;
-        if (this.uiBuilder.MonoFontHandle.Available)
-        {
-            font = this.uiBuilder.MonoFontHandle.Push();
-        }
+        IDisposable? font = this.PushMono();
 
         try
         {
@@ -919,77 +893,83 @@ public sealed class EmulatorWindow : IDisposable
         var coreOk = !string.IsNullOrEmpty(this.config.CorePath) && File.Exists(this.config.CorePath);
         var rows = new List<SettingRow>
         {
-            new(RowKind.Header, "CORE SNES9X"),
-            new(RowKind.Text, "STATUS", coreOk ? "INSTALADO" : "NAO INSTALADO"),
-            new(RowKind.Action, this.downloading ? "BAIXANDO..." : coreOk ? "BAIXAR NOVAMENTE" : "BAIXAR CORE DO LIBRETRO", OnClick: this.downloading ? null : this.DownloadCore),
+            new(RowKind.Header, Loc.T("opt.core")),
+            new(RowKind.Text, Loc.T("opt.status"), coreOk ? Loc.T("opt.installed") : Loc.T("opt.not_installed")),
+            new(RowKind.Action, this.downloading ? Loc.T("opt.downloading") : coreOk ? Loc.T("opt.redownload") : Loc.T("opt.download"), OnClick: this.downloading ? null : this.DownloadCore),
         };
 
         if (!string.IsNullOrEmpty(this.coreStatus))
         {
-            rows.Add(new SettingRow(RowKind.Text, Ascii(this.coreStatus).ToUpperInvariant()));
+            rows.Add(new SettingRow(RowKind.Text, Osd(Loc.Resolve(this.coreStatus))));
         }
 
-        rows.Add(new SettingRow(RowKind.Header, "AUDIO E JANELA"));
+        rows.Add(new SettingRow(RowKind.Header, Loc.T("opt.audio_window")));
         rows.Add(new SettingRow(
             RowKind.Slider,
-            "VOLUME",
+            Loc.T("opt.volume"),
             ((int)MathF.Round(this.config.Volume * 100f)).ToString(CultureInfo.InvariantCulture) + "%",
             Fraction: this.config.Volume,
             OnSlide: f => this.config.Volume = f));
         rows.Add(new SettingRow(
             RowKind.Slider,
-            "OPACIDADE",
+            Loc.T("opt.opacity"),
             ((int)MathF.Round(this.config.WindowOpacity * 100f)).ToString(CultureInfo.InvariantCulture) + "%",
             Fraction: (Math.Clamp(this.config.WindowOpacity, 0.2f, 1f) - 0.2f) / 0.8f,
             OnSlide: f => this.config.WindowOpacity = 0.2f + (f * 0.8f)));
-        rows.Add(new SettingRow(RowKind.Toggle, "SILENCIAR SEM FOCO", this.config.MuteWhenUnfocused ? "[X]" : "[ ]", () =>
+        rows.Add(new SettingRow(RowKind.Toggle, Loc.T("opt.mute_unfocused"), this.config.MuteWhenUnfocused ? "[X]" : "[ ]", () =>
         {
             this.config.MuteWhenUnfocused = !this.config.MuteWhenUnfocused;
             this.plugin.SaveConfig();
         }));
-        rows.Add(new SettingRow(RowKind.Toggle, "BLOQUEAR CONTROLE (AVISO DALAMUD)", this.config.BlockGamepad ? "[X]" : "[ ]", () =>
+        rows.Add(new SettingRow(RowKind.Toggle, Loc.T("opt.block_pad"), this.config.BlockGamepad ? "[X]" : "[ ]", () =>
         {
             this.config.BlockGamepad = !this.config.BlockGamepad;
             this.input.Release();
             this.plugin.SaveConfig();
         }));
-        rows.Add(new SettingRow(RowKind.Toggle, "ESCALA INTEIRA", this.config.IntegerScale ? "[X]" : "[ ]", () =>
+        rows.Add(new SettingRow(RowKind.Toggle, Loc.T("opt.int_scale"), this.config.IntegerScale ? "[X]" : "[ ]", () =>
         {
             this.config.IntegerScale = !this.config.IntegerScale;
             this.plugin.SaveConfig();
         }));
 
-        rows.Add(new SettingRow(RowKind.Header, "TV NO JOGO"));
-        rows.Add(new SettingRow(RowKind.Action, "GIRAR TELA (LADO)", this.config.TvSide ? "ATRAS" : "FRENTE", this.TurnTv));
-        rows.Add(new SettingRow(RowKind.Toggle, "ESPELHAR IMAGEM", this.config.TvMirror ? "[X]" : "[ ]", () =>
+        rows.Add(new SettingRow(RowKind.Action, Loc.T("opt.language"), LangName(Loc.Lang), () =>
+        {
+            this.config.Language = Loc.Next();
+            this.plugin.SaveConfig();
+        }));
+
+        rows.Add(new SettingRow(RowKind.Header, Loc.T("opt.tv_header")));
+        rows.Add(new SettingRow(RowKind.Action, Loc.T("opt.turn_side"), this.config.TvSide ? Loc.T("opt.side_back") : Loc.T("opt.side_front"), this.TurnTv));
+        rows.Add(new SettingRow(RowKind.Toggle, Loc.T("opt.mirror"), this.config.TvMirror ? "[X]" : "[ ]", () =>
         {
             this.config.TvMirror = !this.config.TvMirror;
             this.plugin.SaveConfig();
         }));
-        rows.Add(new SettingRow(RowKind.Toggle, "INVERTER IMAGEM (CIMA/BAIXO)", this.config.TvFlipV ? "[X]" : "[ ]", () =>
+        rows.Add(new SettingRow(RowKind.Toggle, Loc.T("opt.flip"), this.config.TvFlipV ? "[X]" : "[ ]", () =>
         {
             this.config.TvFlipV = !this.config.TvFlipV;
             this.plugin.SaveConfig();
         }));
         rows.Add(new SettingRow(
             RowKind.Slider,
-            "DISTANCIA",
+            Loc.T("opt.distance"),
             this.config.TvDistance.ToString("0.0", CultureInfo.InvariantCulture) + " M",
             Fraction: (Math.Clamp(this.config.TvDistance, 1f, 15f) - 1f) / 14f,
             OnSlide: f => this.config.TvDistance = 1f + (f * 14f)));
         rows.Add(new SettingRow(
             RowKind.Slider,
-            "ALTURA",
+            Loc.T("opt.height"),
             this.config.TvHeight.ToString("0.0", CultureInfo.InvariantCulture) + " M",
             Fraction: (Math.Clamp(this.config.TvHeight, 0f, 8f)) / 8f,
             OnSlide: f => this.config.TvHeight = f * 8f));
         rows.Add(new SettingRow(
             RowKind.Slider,
-            "TAMANHO",
+            Loc.T("opt.size"),
             this.config.TvWidth.ToString("0.0", CultureInfo.InvariantCulture) + " M",
             Fraction: (Math.Clamp(this.config.TvWidth, 0.8f, 12f) - 0.8f) / 11.2f,
             OnSlide: f => this.config.TvWidth = 0.8f + (f * 11.2f)));
-        rows.Add(new SettingRow(RowKind.Action, "REDEFINIR TV", OnClick: () =>
+        rows.Add(new SettingRow(RowKind.Action, Loc.T("opt.reset_tv"), OnClick: () =>
         {
             this.config.TvSide = false;
             this.config.TvMirror = false;
@@ -1000,22 +980,22 @@ public sealed class EmulatorWindow : IDisposable
             this.plugin.SaveConfig();
         }));
 
-        rows.Add(new SettingRow(RowKind.Header, "TECLADO - CLIQUE E APERTE A TECLA"));
+        rows.Add(new SettingRow(RowKind.Header, Loc.T("opt.keys_header")));
         foreach (var button in Enum.GetValues<SnesButton>())
         {
             var b = button;
             this.config.KeyMap.TryGetValue(b, out var key);
             var waiting = this.input.Rebinding == b;
-            var keyText = waiting ? "APERTE UMA TECLA..." : key == ImGuiKey.None ? "(NENHUMA)" : key.ToString().ToUpperInvariant();
+            var keyText = waiting ? Loc.T("opt.press_key") : key == ImGuiKey.None ? Loc.T("opt.none") : key.ToString().ToUpperInvariant();
             rows.Add(new SettingRow(RowKind.Key, b.ToString().ToUpperInvariant(), keyText, () => this.input.Rebinding = b));
         }
 
-        rows.Add(new SettingRow(RowKind.Action, "RESTAURAR TECLAS", OnClick: () =>
+        rows.Add(new SettingRow(RowKind.Action, Loc.T("opt.restore_keys"), OnClick: () =>
         {
             this.config.KeyMap = Configuration.DefaultKeys();
             this.plugin.SaveConfig();
         }));
-        rows.Add(new SettingRow(RowKind.Text, "ESC MINIMIZA O JOGO. SO TECLADO."));
+        rows.Add(new SettingRow(RowKind.Text, Loc.T("opt.footer_note")));
 
         // ---- geometria da caixa
         var lineH = ImGui.GetTextLineHeight() * 1.5f;
@@ -1042,7 +1022,7 @@ public sealed class EmulatorWindow : IDisposable
 
         // ---- título
         var y = boxMin.Y + pad;
-        var title = "OPCOES";
+        var title = Loc.T("opt.title");
         OsdText(draw, new Vector2(boxMin.X + ((boxW - ImGui.CalcTextSize(title).X) * 0.5f), y), title, green);
         y += lineH;
         var sub = "-- SNES IN FF14 --";
@@ -1122,7 +1102,7 @@ public sealed class EmulatorWindow : IDisposable
             OsdText(draw, new Vector2(boxMax.X - pad - 12f, y - lineH + 2f), "v", amber, glow: false);
         }
 
-        DrawRow(new SettingRow(RowKind.Action, "FECHAR OPCOES", OnClick: () =>
+        DrawRow(new SettingRow(RowKind.Action, Loc.T("opt.close"), OnClick: () =>
         {
             this.input.Rebinding = null;
             this.optionsOpen = false;
@@ -1142,7 +1122,7 @@ public sealed class EmulatorWindow : IDisposable
     {
         if (string.IsNullOrEmpty(this.config.CorePath) || !File.Exists(this.config.CorePath))
         {
-            this.coreStatus = "Baixe o core antes de abrir uma ROM.";
+            this.coreStatus = "@core.download_first";
             this.optionsOpen = true;
 
             return;
@@ -1155,7 +1135,7 @@ public sealed class EmulatorWindow : IDisposable
             this.menuOpen = false;
             this.romPage = false;
             this.Capturing = true;
-            this.Toast("Esc minimiza o jogo");
+            this.Toast("@toast.esc");
             this.frameVersion = 0;
         }
     }
@@ -1163,19 +1143,19 @@ public sealed class EmulatorWindow : IDisposable
     private void DownloadCore()
     {
         this.downloading = true;
-        this.coreStatus = "Baixando...";
+        this.coreStatus = "@core.downloading";
         CoreDownloader.DownloadAsync(this.plugin.CoreDirectory).ContinueWith(t =>
         {
             this.downloading = false;
             if (t.IsFaulted)
             {
-                this.coreStatus = "Falha no download: " + t.Exception?.GetBaseException().Message;
+                this.coreStatus = "@core.fail|" + t.Exception?.GetBaseException().Message;
                 return;
             }
 
             this.config.CorePath = t.Result;
             this.plugin.SaveConfig();
-            this.coreStatus = "Core instalado.";
+            this.coreStatus = "@core.installed";
         });
     }
 

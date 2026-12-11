@@ -118,18 +118,18 @@ public sealed class Emulator : IDisposable
 
             if (data == null)
             {
-                this.LastMessage = "Não foi possível salvar o estado.";
+                this.LastMessage = "@msg.state_save_fail";
                 return;
             }
 
             Directory.CreateDirectory(this.saveDir);
             File.WriteAllBytes(this.StatePath, data);
-            this.LastMessage = "Estado salvo.";
+            this.LastMessage = "@msg.state_saved";
         }
         catch (Exception ex)
         {
             this.log.Error(ex, "Falha ao salvar estado");
-            this.LastMessage = "Erro ao salvar estado: " + ex.Message;
+            this.LastMessage = "@msg.state_save_err|" + ex.Message;
         }
     }
 
@@ -139,7 +139,7 @@ public sealed class Emulator : IDisposable
         {
             if (!File.Exists(this.StatePath))
             {
-                this.LastMessage = "Nenhum estado salvo para esta ROM.";
+                this.LastMessage = "@msg.state_none";
                 return;
             }
 
@@ -150,12 +150,12 @@ public sealed class Emulator : IDisposable
                 ok = this.core?.Unserialize(data) ?? false;
             }
 
-            this.LastMessage = ok ? "Estado carregado." : "O core recusou o estado salvo.";
+            this.LastMessage = ok ? "@msg.state_loaded" : "@msg.state_refused";
         }
         catch (Exception ex)
         {
             this.log.Error(ex, "Falha ao carregar estado");
-            this.LastMessage = "Erro ao carregar estado: " + ex.Message;
+            this.LastMessage = "@msg.state_load_err|" + ex.Message;
         }
     }
 

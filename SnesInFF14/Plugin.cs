@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using Dalamud.Game.Command;
 using Dalamud.IoC;
@@ -36,6 +37,7 @@ public sealed class Plugin : IDalamudPlugin
         this.framework = framework;
 
         this.Config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        Loc.Lang = Array.IndexOf(Loc.Codes, this.Config.Language) >= 0 ? this.Config.Language : "pt";
 
         var data = pluginInterface.GetPluginConfigDirectory();
         this.CoreDirectory = Path.Combine(data, "cores");
@@ -55,7 +57,7 @@ public sealed class Plugin : IDalamudPlugin
 
         this.commands.AddHandler(Command, new CommandInfo(this.OnCommand)
         {
-            HelpMessage = "/snes  abre/minimiza o emulador.  /snes <caminho da rom>  abre uma ROM.  /snes pause  pausa/continua.",
+            HelpMessage = Loc.T("cmd.help"),
         });
 
         framework.Update += this.OnFrameworkUpdate;

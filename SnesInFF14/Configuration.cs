@@ -22,6 +22,9 @@ public class Configuration : IPluginConfiguration
 
     public bool IntegerScale { get; set; } = true;
 
+    /// <summary>Idioma da interface: pt (padrão), en, ja, de, fr, zh, ko.</summary>
+    public string Language { get; set; } = "pt";
+
     /// <summary>Bloqueia o controle (gamepad) para o FFXIV enquanto captura. Faz o Dalamud mostrar o aviso "Gamepad Mode On".</summary>
     public bool BlockGamepad { get; set; } = false;
 

@@ -2,11 +2,11 @@
   <img src="assets/banner.webp" alt="SNES in FF14" width="880">
 </p>
 
+<p align="center">[Português](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [中文](README.zh.md) · [한국어](README.ko.md)</p>
+
 # SNES in FF14
 
-Plugin Dalamud que roda um emulador de SNES (libretro + snes9x) numa janela dentro do FFXIV, para passar o tempo em esperas (fila de duty, crafts longos, etc.).
-
-Enquanto a janela está **capturando**, o teclado fica dedicado ao emulador e não move o personagem. **Esc** minimiza o jogo (pausa e silencia) e devolve o teclado ao FFXIV; clicar fora da janela também devolve o teclado.
+Plugin Dalamud que roda um emulador de SNES (libretro + snes9x) numa **TV dentro do jogo, à frente do seu personagem**, para passar o tempo em esperas (fila de duty, crafts longos, etc.). Tudo é HUD desenhado sobre o jogo, sem janelas.
 
 > **Aviso:** plugins Dalamud não são oficialmente permitidos pela Square Enix. Use por sua conta e risco.
 > Este projeto **não inclui ROMs nem BIOS**. Use apenas ROMs que você tem direito de usar.
@@ -14,7 +14,7 @@ Enquanto a janela está **capturando**, o teclado fica dedicado ao emulador e n�
 ## Instalação
 
 1. No jogo: `/xlsettings` → aba **Experimental** → **Custom Plugin Repositories**.
-2. Adicione esta URL e salve (ícone de +, depois o de disquete):
+2. Adicione esta URL e salve:
 
    ```
    https://raw.githubusercontent.com/yurammaruy/SNESFF14/main/repo.json
@@ -25,19 +25,16 @@ Enquanto a janela está **capturando**, o teclado fica dedicado ao emulador e n�
 ## Uso
 
 - `/snes` abre/minimiza o emulador. `/snes <caminho da rom>` abre uma ROM direto. `/snes pause` pausa/continua.
-- Na primeira vez: **OPCOES > Baixar core do libretro** (baixa o `snes9x_libretro.dll` oficial de buildbot.libretro.com, só quando você clica).
-- Coloque suas ROMs na pasta de ROMs (o plugin cria sozinho; o botão **PASTA DE ROMS** abre ela) e escolha o jogo na lista.
-- A janela é uma **TV de tubo** sem barra de título: arraste pela faixa de cima da moldura para mover e pelo canto de baixo para redimensionar. A tela é preta; **sem jogo carregado o menu fica sempre visível**. Com um jogo rodando, **clique na tela** para abrir o menu (o jogo pausa enquanto ele está aberto).
-- **Teclado:** enquanto o emulador captura, as teclas vão só para o jogo de SNES. O jogo de SNES é controlado só pelo teclado; enquanto captura, o plugin também bloqueia teclado e controle para o FFXIV.
-- **Esc minimiza**: o jogo pausa, o som zera e um pequeno ícone de controle fica pulsando no canto inferior direito. Clique nele para voltar de onde parou; **arraste-o** para mudar de lugar.
-- Na faixa de baixo da TV: LED de estado (verde = teclado no emulador), volume e três botões (menu, opções, minimizar).
-- As opções abrem pelo **botão azul da TV**, num HUD desenhado sobre o jogo ao lado da TV (não é uma janela), com distância, altura e dimensões da TV, botão **girar tela** (normal, espelhada, invertida, 180° e verso preto), volume, opacidade e teclas.
-- Em **OPCOES** dá para remapear o teclado, usar a escala inteira e ajustar volume e opacidade.
+- Na primeira vez: **OPÇÕES → Baixar core do libretro** (baixa o `snes9x_libretro.dll` oficial de buildbot.libretro.com, só quando você clica).
+- Coloque suas ROMs na pasta de ROMs (criada automaticamente; o botão **PASTA DE ROMS** do menu abre ela) e escolha o jogo na lista.
+- A TV aparece **no mundo do jogo, à frente do personagem**. Nas opções: distância, altura e tamanho. O verso da TV é preto. **GIRAR** coloca a TV do lado oposto do personagem.
+- A **barra de botões fica fixa na parte de baixo da tela**, como os botões da TV: LED (clique para dedicar/soltar o teclado), volume, **MENU**, **OPÇÕES**, **GIRAR** e **MINIMIZAR**. Passe o mouse sobre um botão para ver a descrição.
+- **Teclado:** enquanto captura, as teclas vão só para o SNES e não movem o personagem. Clicar fora do HUD devolve o teclado ao jogo.
+- **Esc minimiza**: pausa, silencia e deixa um ícone de controle no canto; clique nele para voltar (dá para arrastá-lo).
+- **Idioma:** português por padrão. Em OPÇÕES → IDIOMA troque entre português, inglês, japonês, alemão, francês, chinês e coreano.
 - Estados salvos e save RAM ficam na pasta de configuração do plugin, por ROM.
 
 ## Compilar
-
-Requer o SDK .NET indicado pelo `Dalamud.NET.Sdk` e o Dalamud instalado via XIVLauncher.
 
 ```
 dotnet build SnesInFF14/SnesInFF14.csproj -c Release
@@ -46,8 +43,8 @@ dotnet build SnesInFF14/SnesInFF14.csproj -c Release
 ## Publicar uma versão
 
 ```
-git tag v0.1.0.0
-git push origin v0.1.0.0
+git tag v0.2.2.0
+git push origin v0.2.2.0
 ```
 
 O workflow compila, cria o release com `latest.zip` e atualiza o `repo.json`.
