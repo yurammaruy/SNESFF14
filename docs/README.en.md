@@ -61,6 +61,8 @@
 2. Put your ROMs in the folder the menu opens (**ROM FOLDER**).
 3. Pick a game from the list and go.
 
+> **💡 Tip:** For the best emulation, use the **first-person camera**: press **`Home`** in game. The TV stays right in front of you, with no character in the way.
+
 ## 🕹️ Default controls
 
 | SNES button | Key |
@@ -114,6 +116,17 @@ The SNES game is keyboard-only for now.
 
 </details>
 
+## 💜 Thanks
+
+This plugin only exists thanks to the work of many people:
+
+- **[Snes9x](https://github.com/snes9xgit/snes9x)**: the SNES emulator running inside the plugin. Thank you to the whole developer team that has maintained it for decades.
+- **[libretro / RetroArch](https://www.libretro.com)**: the core API and the official `snes9x_libretro` build.
+- **[NAudio](https://github.com/naudio/NAudio)** (Mark Heath): audio output.
+- **[Dalamud](https://github.com/goatcorp/Dalamud)** and **[XIVLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)** (goatcorp): the foundation of every FFXIV plugin.
+
+<sub>The Snes9x core has its own (non-commercial) license and is downloaded straight from the official source, never redistributed here.</sub>
+
 ---
 
-<p align="center"><sub>Made with 💜 by [yurammaruy](https://github.com/yurammaruy) for people who hate waiting in queues.</sub></p>
+<p align="center"><sub>Made with 💜 by <a href="https://github.com/yurammaruy">yurammaruy</a> for people who hate waiting in queues.</sub></p>

@@ -61,6 +61,8 @@
 2. 把 ROM 放进菜单打开的文件夹（**ROM文件夹**）。
 3. 在列表中选择游戏，开始！
 
+> **💡 小提示:** 为获得更好的模拟效果，请使用**第一人称视角**：在游戏中按 **`Home`** 键。电视就在你眼前，不会被角色挡住。
+
 ## 🕹️ 默认按键
 
 | SNES 按钮 | 按键 |
@@ -114,6 +116,17 @@ Dalamud 插件未获 Square Enix 官方许可，风险自负，与任何插件�
 
 </details>
 
+## 💜 致谢
+
+这个插件离不开许多人的工作：
+
+- **[Snes9x](https://github.com/snes9xgit/snes9x)**：插件内运行的 SNES 模拟器。感谢数十年来持续维护它的整个开发团队。
+- **[libretro / RetroArch](https://www.libretro.com)**：核心 API 及官方 `snes9x_libretro` 构建。
+- **[NAudio](https://github.com/naudio/NAudio)**（Mark Heath）：音频输出。
+- **[Dalamud](https://github.com/goatcorp/Dalamud)** 与 **[XIVLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)**（goatcorp）：所有 FFXIV 插件的基础。
+
+<sub>Snes9x 核心有自己的（非商业）许可证，直接从官方来源下载，此处不再分发。</sub>
+
 ---
 
-<p align="center"><sub>由 [yurammaruy](https://github.com/yurammaruy) 用 💜 制作，献给讨厌排队的人。</sub></p>
+<p align="center"><sub>由 <a href="https://github.com/yurammaruy">yurammaruy</a> 用 💜 制作，献给讨厌排队的人。</sub></p>

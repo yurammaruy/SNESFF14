@@ -61,6 +61,8 @@
 2. メニューの **ROMフォルダ** で開くフォルダにROMを入れます。
 3. リストからゲームを選んでスタート。
 
+> **💡 ヒント:** **一人称視点**にするとエミュレーションが見やすくなります。ゲーム内で **`Home`** キーを押してください。キャラクターが邪魔にならず、テレビが目の前に表示されます。
+
 ## 🕹️ 既定の操作
 
 | SNESボタン | キー |
@@ -114,6 +116,17 @@ DalamudプラグインはスクウェアEnixの公式許可を受けていませ
 
 </details>
 
+## 💜 謝辞
+
+このプラグインは、多くの方々の仕事のおかげで成り立っています：
+
+- **[Snes9x](https://github.com/snes9xgit/snes9x)**：プラグイン内で動くSNESエミュレーター。長年開発を続ける開発チームの皆さんに感謝します。
+- **[libretro / RetroArch](https://www.libretro.com)**：コアAPIと公式の `snes9x_libretro` ビルド。
+- **[NAudio](https://github.com/naudio/NAudio)**（Mark Heath）：音声出力。
+- **[Dalamud](https://github.com/goatcorp/Dalamud)** と **[XIVLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)**（goatcorp）：すべてのFFXIVプラグインの土台。
+
+<sub>Snes9xコアには独自の（非商用）ライセンスがあり、公式の配布元から直接ダウンロードされます。ここでは再配布していません。</sub>
+
 ---
 
-<p align="center"><sub>待ち時間が嫌いな人のために、[yurammaruy](https://github.com/yurammaruy) が 💜 を込めて制作。</sub></p>
+<p align="center"><sub>待ち時間が嫌いな人のために、<a href="https://github.com/yurammaruy">yurammaruy</a> が 💜 を込めて制作。</sub></p>

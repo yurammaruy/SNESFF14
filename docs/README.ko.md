@@ -61,6 +61,8 @@
 2. 메뉴의 **ROM 폴더**가 여는 폴더에 ROM을 넣으세요.
 3. 목록에서 게임을 고르면 끝.
 
+> **💡 팁:** 더 나은 에뮬레이션을 위해 **1인칭 시점**을 사용하세요. 게임에서 **`Home`** 키를 누르면 캐릭터에 가려지지 않고 TV가 바로 앞에 보입니다.
+
 ## 🕹️ 기본 조작
 
 | SNES 버튼 | 키 |
@@ -114,6 +116,17 @@ Dalamud 플러그인은 스퀘어 에닉스가 공식 허용하지 않습니다.
 
 </details>
 
+## 💜 감사의 말
+
+이 플러그인은 많은 분들의 노력 덕분에 존재합니다:
+
+- **[Snes9x](https://github.com/snes9xgit/snes9x)**: 플러그인 안에서 실행되는 SNES 에뮬레이터. 수십 년간 개발을 이어온 모든 개발진께 감사드립니다.
+- **[libretro / RetroArch](https://www.libretro.com)**: 코어 API와 공식 `snes9x_libretro` 빌드.
+- **[NAudio](https://github.com/naudio/NAudio)** (Mark Heath): 오디오 출력.
+- **[Dalamud](https://github.com/goatcorp/Dalamud)** 및 **[XIVLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)** (goatcorp): 모든 FFXIV 플러그인의 기반.
+
+<sub>Snes9x 코어는 자체(비상업) 라이선스가 있으며 공식 출처에서 직접 다운로드되고 여기서 재배포되지 않습니다.</sub>
+
 ---
 
-<p align="center"><sub>기다림이 싫은 모두를 위해 [yurammaruy](https://github.com/yurammaruy)가 💜로 만들었습니다.</sub></p>
+<p align="center"><sub>기다림이 싫은 모두를 위해 <a href="https://github.com/yurammaruy">yurammaruy</a>가 💜로 만들었습니다.</sub></p>
